@@ -1,0 +1,22 @@
+# Run now trace and independent review
+
+## Implementation trace
+
+1. In `client/src/pages/Detail.tsx`, **Run now** calls the `run` mutation. `request` in `client/src/api/index.ts` sends JSON and the custom header. Vite forwards the same-origin request to Express.
+2. `createApp` in `server/src/app.ts` applies origin and Mongo-backed session middleware. `authenticated` obtains the owner from the session.
+3. In `server/src/routes/services.ts`, the checks POST validates the body and ID, applies the rate limit and calls `runCheck` with a manual trigger and the session owner.
+4. `createRunner` in `server/src/monitoring/runCheck.ts` supplies `runCheck`. It loads the owned service, resolves the configured target, acquires the service lock and generates one run ID.
+5. `probe` in `server/src/monitoring/probe.ts` makes the HTTP request outside the transaction. `validateResponse` checks the JSON field. The loopback listener lives in `server/src/demo/fixture.ts`.
+6. The transaction reads the owned service again, saves the new state and inserts the check. The API returns 201 only after commit. The UI updates the cached service and invalidates the list and history. The history GET reads persisted, unexpired checks.
+
+## Ansh’s independent entry
+
+This section is reserved for Ansh. The trace above describes the implementation and makes no claim about a separate Code0 conversation.
+
+| Item | Personal record |
+|---|---|
+| Prompt actually used | Pending |
+| Code0 suggestion | Pending |
+| Comparison with the running code, Network panel and MongoDB | Pending |
+| Decision and rationale | Pending |
+| Actual result, timestamp and check ID | Pending |
