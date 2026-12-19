@@ -7,8 +7,12 @@ import type { Config } from './config/env.js'
 import { authenticated, errors, Problem, sameOrigin } from './middleware/access.js'
 import { authRoutes } from './routes/auth.js'
 import { serviceRoutes } from './routes/services.js'
+import { createControl } from './monitoring/control.js'
+import { verifyIncidentIndex } from './models/incident.js'
+import { incidentRoutes } from './routes/incidents.js'
 
-export async function createApp(config: Config) {
+export async function createApp(config: Config, control = createControl(config)) {
+  await verifyIncidentIndex()
   const app = express()
   app.disable('x-powered-by')
   app.use((_req, res, next) => {
@@ -29,7 +33,8 @@ export async function createApp(config: Config) {
       maxAge: 24 * 60 * 60 * 1000 },
   }))
   app.use('/api/auth', authRoutes())
-  app.use('/api', authenticated, serviceRoutes(config))
+  app.use('/api', authenticated, serviceRoutes(control))
+  app.use('/api/incidents', incidentRoutes(control))
   app.use(() => { throw new Problem(404, 'NOT_FOUND', 'Route not found.') })
   app.use(errors)
   return app

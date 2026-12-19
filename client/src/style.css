@@ -79,3 +79,45 @@ time { margin-left: auto; color: #b9c0ce; }
   time { width: 100%; }
   .list > *, .panel:not(.list), .auth .panel { padding: 20px; }
 }
+
+.actions, .demo label { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+button:disabled { cursor: not-allowed; }
+.settings { margin-bottom: 16px; }
+.demo { border-bottom: 1px solid #2b303a; padding: 0 0 16px; font-size: 14px; }
+.demo select { width: auto; padding: 7px 12px; }
+.section-heading { margin: 26px 0 10px; }
+.section-heading a { font-size: 14px; }
+.archive.secondary { color: #ffadad; margin-top: 28px; }
+.resolved { color: #61e2b3; background: #10342b; }
+.investigating { color: #ffb2b2; background: #412426; }
+.identified, .stale { color: #ffcd84; background: #402f1b; }
+.monitoring { color: #95c0ff; background: #1e3254; }
+.filters, .incident-row, .incident-detail { display: grid; gap: 14px; }
+.filters { grid-template-columns: 1fr 180px 180px; margin: 24px 0; }
+.incident-row { grid-template-columns: minmax(0, 1fr) 100px 145px 200px; color: #b9c1cf; align-items: center; }
+.incident-row:hover { background: #20242d; }
+.incident-detail { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 20px; }
+.incident-actions form { gap: 12px; }
+.incident-actions form + form { border-top: 1px solid #323844; padding-top: 18px; }
+textarea { border: 1px solid #393f4b; background: #101319; color: white; border-radius: 8px; padding: 10px; width: 100%; resize: vertical; }
+.timeline { margin: 20px 0 0 6px; }
+.timeline li { border-left: 1px solid #3e4759; padding: 0 0 24px 20px; position: relative; }
+.timeline li:last-child { padding-bottom: 0; border-color: transparent; }
+.timeline li::before { content: ""; position: absolute; top: 6px; left: -5px; background: #86afff; width: 9px; height: 9px; border-radius: 100%; }
+p, .list a, .incident-row, .row > * { overflow-wrap: anywhere; min-width: 0; }
+@media (max-width: 760px) {
+  .incident-detail { grid-template-columns: 1fr; gap: 0; }
+  .filters, .incident-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .filters input, .incident-row time { grid-column: 1 / -1; }
+  .timeline .row { gap: 4px; }
+  .actions { gap: 7px; }
+  .actions button, nav button { padding-inline: 10px; }
+  .nav-link { border: 0; padding: 0; font-size: 14px; }
+  nav { gap: 12px; }
+  nav .brand { gap: 4px; font-size: 20px; }
+  nav button svg { display: none; }
+}
+@media (max-width: 370px) {
+  nav { gap: 8px; }
+  nav .brand svg { display: none; }
+}

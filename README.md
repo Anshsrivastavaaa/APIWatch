@@ -1,6 +1,6 @@
 # Pulse
 
-Pulse runs HTTP checks against a server-approved target and keeps seven days of check history in MongoDB. Each account owns its services. This version supports manual checks.
+Pulse runs scheduled and manual HTTP checks against server-approved targets. Each account owns its services and private incident timelines. MongoDB retains checks for seven days. Incident records outlive the checks.
 
 ## Run locally
 
@@ -31,16 +31,40 @@ For an existing Atlas replica set, skip `db:up` and `db:down`. To create a fresh
 node -e "const fs=require('node:fs');const key=require('node:crypto').randomBytes(48).toString('base64url');fs.writeFileSync('.env',fs.readFileSync('.env.example','utf8').replace('SESSION_SECRET=','SESSION_SECRET='+key),{flag:'wx',mode:0o600})"
 ```
 
-Set `MONGODB_URI` and `MONGODB_TEST_URI` privately in `.env` with explicit, different database names and access to create indexes. The test name must end in `_test`. Run `npm run db:check` before starting the app. The local Windows setup is the verified path.
+Set `MONGODB_URI` and `MONGODB_TEST_URI` privately in `.env` with explicit, different database names and access to create indexes. The test name must end in `_test`. The monitoring and browser suites use isolated sibling databases ending in `_monitoring_test` and `_browser_test`. Allow test access to those names too. Run `npm run db:check` before starting the app. The local Windows setup is the verified path.
 
 ## Make the first check
 
 1. Create an account with an email and an 8–128 character password.
 2. Choose **Add service**, then **Use demo**. Confirm **Courses API**, expected HTTP 200 and the top-level field `courses` with type `array`. Select **Create service**.
-3. Select **Run now** once. The separate fixture returns an empty array. Expect **Healthy**, HTTP 200, the measured latency, a local timestamp and a check ID. Refresh and restart the app. The ID should stay the same.
+3. Select **Run now** once. The separate fixture returns an empty array. Expect **Healthy**, HTTP 200, the measured latency, a local timestamp and a check ID. Refresh and restart the app. The manual result should remain in history alongside any scheduled checks.
 4. For a failed observation, create another service expecting HTTP 201 from that same target. The check completes and records the actual HTTP 200 alongside the mismatch.
 
 The `demo-courses` destination comes from `server/src/config/targets.ts`. Setting `DEMO_MODE=false` disables the fixture and removes it from target choices. The browser cannot supply a URL, headers or a path. A rule can require an array, object, string, number or boolean. A status-only check skips JSON parsing. The body limit is 64 KiB and the default deadline is 3 seconds including the body.
+
+To add a second target, set `TRUSTED_TARGET_URL` in the server's local environment to a trusted HTTPS endpoint you operate, then restart. Use an absolute address without credentials or a fragment. The browser can select the ID `trusted` and sees the label **Configured HTTPS endpoint**. Pulse sends a GET without user credentials and refuses redirects.
+
+## Monitor a service
+
+The server scans once a second for due checks and runs up to four scheduled probes at once. New and resumed services are due immediately. Each completion, including a manual run, schedules the next check 60 seconds later. To shorten the interval locally, set `CHECK_INTERVAL_MS=10000` with `DEMO_MODE=true` and restart. Closing the browser leaves the scheduler running. Restarting the server checks overdue services once.
+
+**Pause** blocks both triggers and clears the streak. **Resume** shows Unknown until the next result arrives. A check older than two intervals plus the timeout is stale. Renaming preserves history. Changing the target, expected status or JSON rule starts a new sample window and requires any automatic incident to be resolved first. Pass rate uses the newest 100 unexpired observations in the current window, independent of page size. **Archive service** requires confirmation and no open incidents. It disables and hides the service while preserving its records.
+
+### Reproduce an incident
+
+In **Courses API**, select a **Demo response**. Each selection controls future HTTP requests to that service. A mode change alone adds no check. A restart restores Healthy mode.
+
+| Selection | Mode | Fixture response | Result for the default rule |
+|---|---|---|---|
+| Healthy | `healthy` | HTTP 200 with an empty courses array | Pass |
+| Wrong type | `wrong_type` | HTTP 200 with a null courses field | WRONG_TYPE |
+| Unavailable | `unavailable` | HTTP 503 | HTTP_STATUS |
+| Slow | `slow` | Delayed beyond the deadline | TIMEOUT |
+
+1. Select **Wrong type**. Run checks until you have three consecutive failures, counting scheduled runs. The first two show Degraded. The third shows Down and opens a high-severity automatic incident. Continued failures keep that incident open.
+2. Switch to **Healthy** and run again. The service returns to Healthy and the incident stays active in Monitoring. Another failure returns the same incident to Investigating.
+3. After a fresh pass, follow the incident link, enter a reason and choose **Confirm resolution**. Monitoring must be enabled. A later outage gets a new incident.
+4. To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. All descriptions, reasons and updates are private.
 
 Mutations require JSON, the configured `Origin` and `X-Pulse: 1`. Send an empty object for logout and Run now. Login and registration share a 15-request limit per minute per IP. Run now allows 30 per minute per IP. A second in-flight check on the same service returns 409. The lock is local to the single server process.
 
@@ -56,6 +80,6 @@ npm run build
 npm run smoke
 ```
 
-Vitest runs once. The integration tests and browser check require the dedicated test database. The browser check additionally requires installed Chrome, or set `PULSE_BROWSER=msedge` for Edge. It starts its own app on ports 15173, 14000 and 14010, uses disposable accounts, compares the browser response with a direct MongoDB read, restarts Node and checks a second session. Screenshots stay in ignored `test-results/`. The smoke run leaves its disposable records in the test database for inspection.
+Vitest runs once. The integration tests use isolated MongoDB databases, a controlled clock and a real loopback HTTP server. The browser check additionally requires installed Chrome, or set `PULSE_BROWSER=msedge` for Edge. It starts its own app on ports 15173, 14000 and 14010. The first phase disables the timer for deterministic manual checks, restarts Node, compares results against MongoDB, checks a second session and exercises the incident forms. The second phase closes Chrome and starts the scheduler at the 10-second demo interval. The browser reopens to verify the saved timestamp and ID. Screenshots stay in ignored `test-results/`. The smoke run leaves its disposable records in the browser test database for inspection.
 
 See [test evidence](docs/testing.md) for the recorded runs and [the Run now trace](docs/code0-usage.md) for the code path.

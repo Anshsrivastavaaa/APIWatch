@@ -8,9 +8,13 @@ export const rule = z.strictObject({
 export type Rule = z.infer<typeof rule>
 
 export function targets(config: Config) {
-  return config.DEMO_MODE ? [{
+  const choices = config.DEMO_MODE ? [{
     id: 'demo-courses',
     label: 'Courses API (demo)',
     url: 'http://127.0.0.1:' + config.DEMO_PORT + '/courses',
   }] : []
+  if (config.TRUSTED_TARGET_URL) choices.push({
+    id: 'trusted', label: 'Configured HTTPS endpoint', url: config.TRUSTED_TARGET_URL,
+  })
+  return choices
 }

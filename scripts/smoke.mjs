@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { MongoClient, ObjectId } from 'mongodb'
 import { chromium } from 'playwright-core'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { checkIncidentScreens } from './monitor-smoke.mjs'
 import { loadConfig, testUri } from '../server/src/config/env.ts'
 
 const config = loadConfig()
-const uri = testUri(config)
+const uri = testUri(config, 'browser')
 const client = new MongoClient(uri)
 const origin = 'http://127.0.0.1:15173'
 const email = randomUUID() + '@example.test'
@@ -15,11 +17,11 @@ const password = randomUUID()
 let server
 let browser
 
-async function start() {
-  server = fork('server/src/main.ts', ['--dev'], {
+async function start(scheduled = false) {
+  server = fork('server/src/main.ts', scheduled ? ['--dev'] : ['--dev', '--manual-only'], {
     silent: true, windowsHide: true,
     env: { ...process.env, MONGODB_URI: uri, APP_ORIGIN: origin, PORT: '14000',
-      DEMO_PORT: '14010', DEMO_MODE: 'true', SESSION_SECRET: secret },
+      NODE_ENV: 'test', CHECK_INTERVAL_MS: '10000', DEMO_PORT: '14010', DEMO_MODE: 'true', SESSION_SECRET: secret },
   })
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Startup timeout')), 30000)
@@ -130,9 +132,50 @@ try {
   await button('Sign in').click()
   await page.getByRole('link', { name: /Courses API/ }).click()
   await verify()
-  await button('Sign out').click()
-  await button('Sign in').waitFor()
   console.log('Signing in again opened the same service and observation.')
+  try {
+    await checkIncidentScreens(page, url)
+  } catch (error) {
+    await page.screenshot({ path: 'test-results/smoke-error.png', fullPage: true })
+    throw error
+  }
+  const storageState = await page.context().storageState()
+  await browser.close()
+  await stop()
+  const checks = client.db().collection('checks')
+  const serviceId = new ObjectId(service.id)
+  const filter = { serviceId, trigger: 'scheduled' }
+  assert.equal(await checks.countDocuments(filter), 0)
+  await start(true)
+  async function scheduled(count) {
+    const timeout = Date.now() + 16000
+    while (await checks.countDocuments(filter) < count && Date.now() < timeout) await sleep(200)
+    const rows = await checks.find(filter).sort({ checkedAt: 1 }).toArray()
+    assert.equal(rows.length, count)
+    assert.ok(rows.every(row => row.passed))
+    return rows.at(-1)
+  }
+  const initial = await scheduled(1)
+  const latest = await scheduled(2)
+  assert.ok(latest.checkedAt.getTime() - initial.checkedAt.getTime() >= 10000)
+  browser = await chromium.launch({ channel: process.env.PULSE_BROWSER || 'chrome', headless: true })
+  const reopened = await browser.newPage({ storageState })
+  reopened.setDefaultTimeout(12000)
+  await reopened.goto(url)
+  const newest = reopened.getByRole('article').first()
+  await newest.getByText(String(latest._id)).waitFor()
+  assert.equal(await newest.locator('time').getAttribute('datetime'), latest.checkedAt.toISOString())
+  assert.equal(await reopened.getByLabel('Demo response').inputValue(), 'healthy')
+  const stored = await client.db().collection('services').findOne({ _id: serviceId })
+  assert.equal(stored.lastCheckedAt.toISOString(), latest.checkedAt.toISOString())
+  console.log('A15 Chrome closed. Scheduled checks at', initial.checkedAt.toISOString(), latest.checkedAt.toISOString(),
+    'Reopened browser matched MongoDB ID', String(latest._id))
+  reopened.once('dialog', dialog => dialog.accept())
+  await reopened.getByRole('button', { name: 'Archive service' }).click()
+  await reopened.getByText('Add your first service').waitFor()
+  await reopened.getByRole('button', { name: 'Sign out' }).click()
+  await reopened.getByRole('button', { name: 'Sign in' }).waitFor()
+  console.log('Archive removed the service from the active list.')
 } finally {
   await browser?.close()
   await stop()

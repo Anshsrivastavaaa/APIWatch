@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronRight, Plus, Search, Server } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { request, type Page, type Service } from '../api'
+import { displayHealth, request, type Page, type Service } from '../api'
 import { Badge, Pager, Retry, timestamp } from '../components/Feedback'
 import { ServiceForm } from '../components/ServiceForm'
 
@@ -12,6 +12,7 @@ export function Services() {
   const [page, setPage] = useState(1)
   const services = useQuery({
     queryKey: ['services', q, page],
+    refetchInterval: 10000,
     placeholderData: keepPreviousData,
     queryFn: () => request<Page<Service>>('/services?page=' + page + '&q=' + encodeURIComponent(q)),
   })
@@ -39,7 +40,7 @@ export function Services() {
     {!!rows.length && <div className="panel list">
       {rows.map(service => <Link className="service" key={service.id} to={'/services/' + service.id}>
         <strong>{service.name}</strong>
-        <Badge state={service.health} />
+        <Badge state={displayHealth(service)} />
         <code>{service.lastLatencyMs === null ? '—' : service.lastLatencyMs + ' ms'}</code>
         <code>{service.lastCheckedAt ? timestamp(service.lastCheckedAt) : 'Never checked'}</code>
         <ChevronRight size={18} />

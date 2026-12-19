@@ -6,9 +6,12 @@ import { createApp } from './app.js'
 import { connectDatabase } from './config/database.js'
 import { loadConfig } from './config/env.js'
 import { fixture } from './demo/fixture.js'
+import { createControl } from './monitoring/control.js'
+import { createScheduler } from './monitoring/scheduler.js'
 
 const listeners: Server[] = []
 let vite: ViteDevServer | undefined
+let scheduler: ReturnType<typeof createScheduler> | undefined
 async function listen(server: Server, port: number) {
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
@@ -16,6 +19,7 @@ async function listen(server: Server, port: number) {
 }
 
 async function shutdown() {
+  await scheduler?.stop()
   await vite?.close()
   await Promise.all(listeners.map(server => new Promise<void>(resolve => server.close(() => resolve()))))
   await mongoose.disconnect()
@@ -26,13 +30,18 @@ try {
   const config = loadConfig()
   stage = 'MongoDB replica set and indexes (run npm run db:check)'
   await connectDatabase(config.MONGODB_URI)
-  const app = await createApp(config)
+  const control = createControl(config)
+  const app = await createApp(config, control)
   if (config.DEMO_MODE) {
     stage = 'demo fixture on port ' + config.DEMO_PORT
-    await listen(fixture(), config.DEMO_PORT)
+    await listen(fixture(control.modes, config.CHECK_TIMEOUT_MS), config.DEMO_PORT)
   }
   stage = 'API on port ' + config.PORT
   await listen(createServer(app), config.PORT)
+  if (!(process.env.NODE_ENV === 'test' && process.argv.includes('--manual-only'))) {
+    scheduler = createScheduler(control)
+    scheduler.start()
+  }
   if (process.argv.includes('--dev')) {
     const origin = new URL(config.APP_ORIGIN)
     stage = 'Vite on ' + origin.origin
