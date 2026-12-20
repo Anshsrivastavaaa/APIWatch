@@ -53,7 +53,8 @@ export function createRunner(control: Control) {
           current.nextCheckAt = new Date(checkedAt.getTime() + config.CHECK_INTERVAL_MS)
           await current.save({ session })
           const incident = await observeIncident(current, check, active, session)
-          return { service: control.view(current), check: checkView(check), incident: incident && summary(incident) }
+          const latest = checkView(check)
+          return { service: { ...control.view(current), latest }, check: latest, incident: incident && summary(incident) }
         })
         control.retryAfter.delete(id)
         return result

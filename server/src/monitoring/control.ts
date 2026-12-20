@@ -23,7 +23,9 @@ export function createControl(config: Config, now = Date.now) {
 
   function view(service: InstanceType<typeof Service>) {
     const data = serviceView(service)
-    return { ...data, stale: stale(data.lastCheckedAt),
+    const isStale = stale(data.lastCheckedAt)
+    const state = !data.enabled ? 'paused' as const : data.health !== 'unknown' && isStale ? 'stale' as const : data.health
+    return { ...data, state, stale: isStale,
       demoMode: config.DEMO_MODE && data.targetId === 'demo-courses' ? modes.get(data.id) ?? 'healthy' : null }
   }
 
