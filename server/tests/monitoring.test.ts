@@ -50,6 +50,10 @@ const run = () => agent.post(path + '/checks').set(headers).send({})
 const edit = (change: object) => agent.patch(path).set(headers).send(change)
 const archive = () => agent.delete(path).set(headers).send({})
 const history = (query = '') => agent.get(path + '/checks' + query).expect(200)
+async function tick(scheduler = createScheduler(control)) {
+  await scheduler.tick()
+  await scheduler.idle()
+}
 async function observe(value: DemoMode) {
   time += 100
   await mode(value)
@@ -162,4 +166,39 @@ it('caps scheduling at four across scans and checks due times inside the guard',
   expect(hits).toHaveLength(5)
   expect(await runCheck(id, { kind: 'scheduled', ownerId: owner })).toBeUndefined()
   expect(hits).toHaveLength(5)
+})
+
+it('A11 preserves history on rename, skips paused and archived services, and never backfills', async () => {
+  await observe('wrong_type')
+  const paused = await edit({ enabled: false }).expect(200)
+  expect(paused.body.data.failureStreak).toBe(0)
+  time += 60000
+  await run().expect(409)
+  await tick()
+  expect(hits).toHaveLength(1)
+  await mode('healthy')
+  expect((await edit({ enabled: true }).expect(200)).body.data.health).toBe('unknown')
+  await tick()
+  expect(hits).toHaveLength(2)
+  await edit({ name: 'New name' }).expect(200)
+  expect((await history('?page=2&limit=1')).body.meta.metrics).toEqual({ samples: 2, passed: 1, passRate: 0.5 })
+  time += 90000
+  const restarted = createScheduler(control)
+  await tick(restarted)
+  await tick(restarted)
+  expect((await history()).body.meta.total).toBe(3)
+  expect((await Service.findById(id).orFail()).nextCheckAt.getTime()).toBe(time + 10000)
+  const edited = await edit({ rule: null }).expect(200)
+  expect(edited.body.data).toMatchObject({ health: 'unknown', lastCheckedAt: null, lastLatencyMs: null })
+  expect((await history()).body.meta.metrics).toEqual({ passed: 0, samples: 0, passRate: null })
+  expect(await Check.countDocuments({ serviceId: id })).toBe(3)
+  await tick()
+  expect((await history()).body.meta.total).toBe(1)
+  await archive().expect(204)
+  time += 20000
+  await tick()
+  await run().expect(404)
+  expect(hits).toHaveLength(4)
+  expect((await agent.get('/api/services')).body.data).toEqual([])
+  expect(await Check.countDocuments({ serviceId: id })).toBe(4)
 })
