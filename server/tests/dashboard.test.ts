@@ -122,3 +122,37 @@ it('A13 excludes expired observations and resets the window when the rule change
   await edit({ expectedStatus: 201 }).expect(200)
   expect((await dashboard()).metrics.passRate).toBeNull()
 })
+
+it('U01 combines unequal windows, including paused samples, independently of list and history pages', async () => {
+  const second = await service('Other')
+  await check('healthy')
+  await check('healthy', second)
+  await check('unavailable', second)
+  await check('slow', second)
+  await service('No checks')
+  await edit({ enabled: false }).expect(200)
+  const expected = { passed: 2, samples: 4, passRate: 0.5 }
+  const data = await dashboard()
+  expect(data.totals.services).toBe(3)
+  expect(data.metrics).toEqual(expected)
+  expect(data.services[0].latest.reason).toBe('TIMEOUT')
+  expect((await agent.get('/api/services?health=paused')).body.data[0].id).toBe(id)
+  expect((await agent.get('/api/services?health=degraded&q=Other')).body.data[0].id).toBe(second)
+  await agent.get('/api/services?health=bogus').expect(400)
+  await agent.get('/api/services?limit=1&page=2').expect(200)
+  await agent.get('/api/services/' + second + '/checks?page=2&limit=1').expect(200)
+  expect((await dashboard()).metrics).toEqual(expected)
+  await agent.delete(path).set(headers).send({}).expect(204)
+  expect((await dashboard()).metrics).toEqual({ passed: 1, samples: 3, passRate: 1 / 3 })
+})
+
+it('U01 bounds each service independently before combining the sample counts', async () => {
+  const other = await service()
+  await check('healthy', other)
+  await Check.insertMany(Array.from({ length: 102 }, (_, i) => ({
+    serviceId: id, runId: randomUUID(), checkedAt: new Date(now + i), trigger: 'manual',
+    passed: i < 2, latencyMs: 5, expiresAt: new Date(now + 604800000),
+  })))
+  now += 102
+  expect((await dashboard()).metrics).toEqual({ passed: 1, samples: 101, passRate: 1 / 101 })
+})
