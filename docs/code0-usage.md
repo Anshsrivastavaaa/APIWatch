@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [Reproduce an incident](../README.md#reproduce-an-incident) · [My walkthrough](testing.md#developer-walkthrough)
 
-I gave Code0 my implementation plan for Pulse in one request and used Codex through Code0 to build it. On 20 December 2026, I independently checked three parts of that build in the browser. I used the local `demo-courses` target so I could change the response and compare the check history with the incident timeline.
+I gave Code0 my implementation plan for Pulse in one request and used Codex through Code0 to build it.I independently checked three parts of that build in the browser. I used the local `demo-courses` target so I could change the response and compare the check history with the incident timeline.
 
 ## 1. Catch errors in an HTTP 200 response
 
