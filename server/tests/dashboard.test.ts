@@ -57,6 +57,7 @@ async function manual() {
 const dashboard = async () => (await agent.get('/api/dashboard').expect(200)).body.data
 const edit = (data: object) => agent.patch(path).set(headers).send(data)
 const publicPage = () => request(app).get(url).expect('Cache-Control', 'no-store')
+const status = async () => (await publicPage().expect(200)).body.data.services[0].status
 
 beforeAll(async () => {
   await connectDatabase(testUri(config))
@@ -194,4 +195,48 @@ it('A14 and U04 return exactly the approved fields, retain the preview, and remo
   expect((await publicPage().expect(200)).body.data.services[0].updates).toEqual(updates)
   await edit({ published: false }).expect(200)
   await publicPage().expect(404)
+})
+
+it('U02 applies precedence through a real recovery with an unresolved manual incident', async () => {
+  await edit(publish).expect(200)
+  expect(await status()).toBe('unknown')
+  await check('healthy')
+  expect(await status()).toBe('operational')
+  const incident = await manual()
+  expect(await status()).toBe('monitoring')
+  await check('wrong_type')
+  expect(await status()).toBe('degraded')
+  await check('wrong_type')
+  const down = await check('wrong_type')
+  expect(await status()).toBe('unavailable')
+  expect((await dashboard()).totals).toEqual({ services: 1, down: 1, openIncidents: 2 })
+  await check('healthy')
+  await agent.patch('/api/incidents/' + down.incident.id).set(headers)
+    .send({ status: 'resolved', reason: 'Verified' }).expect(200)
+  expect((await dashboard()).activeIncidents).toHaveLength(1)
+  expect(await status()).toBe('monitoring')
+  now += 20350
+  expect(await status()).toBe('monitoring')
+  now++
+  expect(await status()).toBe('unknown')
+  await edit({ enabled: false }).expect(200)
+  expect(await status()).toBe('paused')
+  await edit({ enabled: true }).expect(200)
+  expect(await status()).toBe('unknown')
+  for (const status of ['identified', 'monitoring', 'resolved']) {
+    await agent.patch(incident).set(headers).send({ status, reason: 'Reviewed' }).expect(200)
+  }
+  await check('healthy')
+  expect(await status()).toBe('operational')
+})
+
+it('U04 excludes archives even while another service remains published', async () => {
+  const other = await service('Unlisted')
+  await edit(publish).expect(200)
+  await agent.patch('/api/services/' + other).set(headers).send({ ...publish, publicLabel: 'Other' }).expect(200)
+  await agent.delete(path).set(headers).send({}).expect(204)
+  expect((await publicPage().expect(200)).body.data.services).toEqual([
+    { publicLabel: 'Other', status: 'unknown', lastCheckedAt: null, updates: [] },
+  ])
+  expect((await Service.findById(id).orFail()).published).toBe(false)
 })
