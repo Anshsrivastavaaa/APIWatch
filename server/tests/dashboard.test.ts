@@ -156,3 +156,42 @@ it('U01 bounds each service independently before combining the sample counts', a
   now += 102
   expect((await dashboard()).metrics).toEqual({ passed: 1, samples: 101, passRate: 1 / 101 })
 })
+
+it('A14 and U04 return exactly the approved fields, retain the preview, and remove the last published row', async () => {
+  await service('Unpublished neighbor')
+  const incident = await manual()
+  const note = (data: object) => agent.post(incident + '/updates').set(headers).send(data)
+  const approved = { text: 'Restored <strong>access</strong>', visibility: 'public', confirmed: true }
+  await note({ text: marker }).expect(201)
+  await note(approved).expect(409)
+  for (const input of [
+    { published: true }, { published: true, publicLabel: 'Catalog' },
+    { ...publish, publicLabel: '  ' }, { ...publish, publicLabel: 'a'.repeat(81) }, { ...publish, extra: true },
+  ]) await edit(input).expect(400)
+  await publicPage().expect(404)
+  await edit({ ...publish, publicLabel: ' Catalog  ' }).expect(200)
+  await edit({ publicLabel: 'Silent rename' }).expect(400)
+  await note({ text: marker, visibility: 'public' }).expect(400)
+  await note({ ...approved, text: ' ' }).expect(400)
+  await note({ ...approved, text: 'a'.repeat(1001) }).expect(400)
+  const result = await check('wrong_type')
+  await note(approved).expect(201)
+  const updates = [{ text: approved.text, at: new Date(now).toISOString() }]
+  const response = await publicPage().expect(200)
+  expect(response.headers['set-cookie']).toBeUndefined()
+  expect(response.body).toEqual({ data: { services: [{
+    publicLabel: 'Catalog', status: 'degraded', lastCheckedAt: result.check.checkedAt, updates,
+  }] } })
+  for (const secret of [owner.email, owner.id, owner.statusSlug, id, marker, privateTitle, result.check.id,
+    'Internal service', 'Unpublished neighbor', 'demo-courses', '127.0.0.1', 'WRONG_TYPE']) {
+    expect(response.text.includes(secret)).toBe(false)
+  }
+  await edit({ published: false }).expect(200)
+  await publicPage().expect(404)
+  await note(approved).expect(409)
+  expect((await agent.get(path + '/public-preview').expect(200)).body.data.updates).toEqual(updates)
+  await edit(publish).expect(200)
+  expect((await publicPage().expect(200)).body.data.services[0].updates).toEqual(updates)
+  await edit({ published: false }).expect(200)
+  await publicPage().expect(404)
+})
