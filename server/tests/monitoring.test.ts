@@ -147,3 +147,19 @@ it('A10 shares a guard between schedule, manual, edit, pause and archive, even f
   await observe('healthy')
   expect((await history()).body.meta.total).toBe(2)
 })
+
+it('caps scheduling at four across scans and checks due times inside the guard', async () => {
+  const ids = [id]
+  for (let i = 0; i < 4; i++) ids.push(await add())
+  ids.forEach(key => control.modes.set(key, 'slow'))
+  const scheduler = createScheduler(control)
+  await scheduler.tick()
+  await scheduler.tick()
+  await scheduler.idle()
+  expect(hits).toHaveLength(4)
+  control.modes.clear()
+  await tick(scheduler)
+  expect(hits).toHaveLength(5)
+  expect(await runCheck(id, { kind: 'scheduled', ownerId: owner })).toBeUndefined()
+  expect(hits).toHaveLength(5)
+})
