@@ -204,6 +204,8 @@ it('A11 preserves history on rename, skips paused and archived services, and nev
 })
 
 const incidentPath = (key: string) => '/api/incidents/' + key
+const update = (key: string, changes: object) => agent.patch(incidentPath(key)).set(headers).send(changes)
+const move = (key: string, status: string) => update(key, { status, reason: 'Verified by owner' })
 const detail = async (key: string) => (await agent.get(incidentPath(key)).expect(200)).body.data
 async function openAutomatic() {
   await observe('wrong_type')
@@ -234,4 +236,44 @@ it('A02 denies foreign demo, edit, archive, incident, note and transition operat
   expect((await detail(active.id)).timeline).toHaveLength(1)
   await request(app).get(url).expect(401)
   await agent.patch(url).set({ ...headers, Origin: 'https://elsewhere.test' }).send({ severity: 'low' }).expect(403)
+})
+
+it('A06 resets two failures on success and does not open an incident', async () => {
+  for (const streak of [1, 2, 0, 1, 2]) {
+    const data = await observe(streak ? 'wrong_type' : 'healthy')
+    expect(data.service.failureStreak).toBe(streak)
+    expect(data.service.health).toBe(streak ? 'degraded' : 'healthy')
+    expect(data.incident).toBeNull()
+  }
+  expect(await Incident.countDocuments({ serviceId: id })).toBe(0)
+})
+
+it('A07 and A08 store eight checks with one opening, two recoveries, one regression and one closure', async () => {
+  const sequence = ['healthy', 'wrong_type', 'wrong_type', 'wrong_type', 'wrong_type',
+    'healthy', 'wrong_type', 'healthy'] as const
+  const results: Awaited<ReturnType<typeof observe>>[] = []
+  for (const value of sequence) results.push(await observe(value))
+  expect(results.map(result => result.service.failureStreak)).toEqual([0, 1, 2, 3, 4, 0, 1, 0])
+  expect(results.map(result => result.service.health)).toEqual(
+    ['healthy', 'degraded', 'degraded', 'down', 'down', 'healthy', 'degraded', 'healthy'])
+  expect(results[3]).toMatchObject({ check: { httpStatus: 200, reason: 'WRONG_TYPE' },
+    incident: { source: 'automatic', severity: 'high', status: 'investigating' } })
+  const key = results[3].incident.id
+  expect(results.map(result => result.incident?.id ?? null)).toEqual([null, null, null, key, key, key, key, key])
+  expect(results[5].incident).toMatchObject({ active: true, status: 'monitoring', recoveredAt: results[5].check.checkedAt })
+  expect(results[6].incident).toMatchObject({ active: true, status: 'investigating', recoveredAt: null })
+  expect(results[7].incident.recoveredAt).toBe(results[7].check.checkedAt)
+  await move(key, 'resolved').expect(200)
+  await move(key, 'resolved').expect(409)
+  const item = await detail(key)
+  expect(item).toMatchObject({ active: false, status: 'resolved', resolvedAt: new Date(time).toISOString() })
+  expect(item.timeline.map((entry: { kind: string }) => entry.kind)).toEqual(
+    ['opened', 'recovery', 'regression', 'recovery', 'resolved'])
+  expect(item.timeline.slice(0, 4).map((entry: { runId: string }) => entry.runId))
+    .toEqual([3, 5, 6, 7].map(index => results[index].check.runId))
+  expect(new Set(item.timeline.map((entry: { id: string }) => entry.id)).size).toBe(5)
+  expect(await Incident.countDocuments({ serviceId: id })).toBe(1)
+  expect((await history()).body.meta.total).toBe(8)
+  expect((await agent.get(path)).body.data.health).toBe('healthy')
+  expect((await openAutomatic()).id).not.toBe(key)
 })
