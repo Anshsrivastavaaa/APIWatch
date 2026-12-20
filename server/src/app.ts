@@ -10,6 +10,7 @@ import { serviceRoutes } from './routes/services.js'
 import { createControl } from './monitoring/control.js'
 import { verifyIncidentIndex } from './models/incident.js'
 import { incidentRoutes } from './routes/incidents.js'
+import { publicRoutes } from './public/status.js'
 
 export async function createApp(config: Config, control = createControl(config)) {
   await verifyIncidentIndex()
@@ -24,6 +25,7 @@ export async function createApp(config: Config, control = createControl(config))
     res.json({ data: { ready: true } })
   })
 
+  app.use('/api/public', publicRoutes(control))
   const store = MongoStore.create({ client: mongoose.connection.getClient(), dbName: mongoose.connection.name })
   await store.collectionP
   app.use('/api', sameOrigin(config.APP_ORIGIN), express.json({ limit: '8kb' }), session({
