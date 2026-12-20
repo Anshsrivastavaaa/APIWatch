@@ -50,7 +50,8 @@ export function serviceView(s: InstanceType<typeof Service>) {
   return { id: String(s._id), name: s.name, targetId: s.targetId,
     expectedStatus: s.expectedStatus, rule: s.toObject().rule ?? null,
     enabled: s.enabled, health: s.health, failureStreak: s.failureStreak,
-    lastCheckedAt: s.lastCheckedAt, lastLatencyMs: s.lastLatencyMs }
+    lastCheckedAt: s.lastCheckedAt, lastLatencyMs: s.lastLatencyMs,
+    nextCheckAt: s.nextCheckAt, configSince: s.configSince }
 }
 
 export function checkView(c: InstanceType<typeof Check>) {
