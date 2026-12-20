@@ -204,6 +204,12 @@ it('A11 preserves history on rename, skips paused and archived services, and nev
 })
 
 const incidentPath = (key: string) => '/api/incidents/' + key
+async function manual(title = 'Delay [v1]') {
+  const result = await agent.post('/api/incidents').set(headers).send({
+    serviceId: id, title, severity: 'medium', description: 'Private investigation',
+  }).expect(201)
+  return result.body.data
+}
 const update = (key: string, changes: object) => agent.patch(incidentPath(key)).set(headers).send(changes)
 const move = (key: string, status: string) => update(key, { status, reason: 'Verified by owner' })
 const detail = async (key: string) => (await agent.get(incidentPath(key)).expect(200)).body.data
@@ -303,4 +309,52 @@ it('A08 rejects premature, paused or stale closure and keeps only the first reco
   await observe('healthy')
   await move(key, 'resolved').expect(200)
   expect((await detail(key)).timeline).toHaveLength(4)
+})
+
+it('A09 separates manual decisions, enforces transitions, literal filters, and private notes', async () => {
+  const auto = await openAutomatic()
+  const item = await manual()
+  const second = await manual('Second issue')
+  const key = item.id
+  expect(item.timeline[0]).toMatchObject({ actor: 'owner', text: 'Private investigation', visibility: 'private' })
+  await move(key, 'monitoring').expect(409)
+  await move(key, 'resolved').expect(409)
+  await move(key, 'investigating').expect(409)
+  await update(key, { status: 'identified', reason: ' ' }).expect(400)
+  await update(key, { severity: 'invalid' }).expect(400)
+  await update(key, { severity: 'critical' }).expect(200)
+  await update(key, { severity: 'critical' }).expect(409)
+  const notes = incidentPath(key) + '/updates'
+  for (const invalid of [{ text: ' ' }, { text: 'x'.repeat(1001) }, { text: 'x', visibility: 'public' }]) {
+    await agent.post(notes).set(headers).send(invalid).expect(400)
+  }
+  await agent.post(notes).set(headers).send({ text: 'Owner only' }).expect(201)
+  const found = await agent.get('/api/incidents?severity=critical&status=investigating&q=%5Bv1%5D&limit=1&serviceId=' + id)
+    .expect(200)
+  expect(found.body.data).toMatchObject([{ id: key }])
+  expect(found.body.meta.total).toBe(1)
+  expect(found.body.data[0]).not.toHaveProperty('timeline')
+  await agent.get('/api/incidents?limit=101').expect(400)
+  for (const status of ['identified', 'investigating', 'identified', 'monitoring', 'investigating']) {
+    await move(key, status).expect(200)
+  }
+  await observe('healthy')
+  expect((await detail(key)).status).toBe('investigating')
+  expect((await detail(auto.id)).status).toBe('monitoring')
+  await move(auto.id, 'resolved').expect(200)
+  await archive().expect(409)
+  for (const manualId of [key, second.id]) {
+    await move(manualId, 'identified').expect(200)
+    await move(manualId, 'resolved').expect(409)
+    await move(manualId, 'monitoring').expect(200)
+    await move(manualId, 'identified').expect(409)
+    await move(manualId, 'resolved').expect(200)
+    await move(manualId, 'investigating').expect(409)
+  }
+  const closed = await detail(key)
+  expect(closed.timeline.every((row: { visibility: string }) => row.visibility === 'private')).toBe(true)
+  expect(closed.timeline[2]).toMatchObject({ kind: 'note', text: 'Owner only' })
+  expect((await agent.get(path)).body.data.health).toBe('healthy')
+  await archive().expect(204)
+  expect((await detail(key)).timeline).toEqual(closed.timeline)
 })
