@@ -12,6 +12,7 @@ import { Check, Service, User } from '../src/models/index.js'
 import { Incident } from '../src/models/incident.js'
 import { createControl } from '../src/monitoring/control.js'
 import { createRunner } from '../src/monitoring/runCheck.js'
+import { createScheduler } from '../src/monitoring/scheduler.js'
 
 const config = { ...loadConfig(), DEMO_MODE: true, APP_ORIGIN: 'http://127.0.0.1:5173',
   CHECK_INTERVAL_MS: 10000, CHECK_TIMEOUT_MS: 350, SESSION_SECRET: randomUUID(), TRUSTED_TARGET_URL: undefined }
@@ -47,6 +48,7 @@ async function mode(mode: DemoMode) {
 }
 const run = () => agent.post(path + '/checks').set(headers).send({})
 const edit = (change: object) => agent.patch(path).set(headers).send(change)
+const archive = () => agent.delete(path).set(headers).send({})
 const history = (query = '') => agent.get(path + '/checks' + query).expect(200)
 async function observe(value: DemoMode) {
   time += 100
@@ -125,4 +127,23 @@ it('A05 stores one result for each HTTP, timeout and connection failure then rec
   expect((await observe('healthy')).service).toMatchObject({ health: 'healthy', failureStreak: 0 })
   expect((await history()).body.data.map((c: { reason: string }) => c.reason)).toEqual(
     [null, 'NETWORK', 'TIMEOUT', 'HTTP_STATUS'])
+})
+
+it('A10 shares a guard between schedule, manual, edit, pause and archive, even for uppercase IDs', async () => {
+  await mode('slow')
+  const scheduler = createScheduler(control)
+  const sent = once(server, 'request')
+  await scheduler.tick()
+  await sent
+  const blocked = await run().expect(409)
+  expect(blocked.body.error.code).toBe('CHECK_IN_PROGRESS')
+  await edit({ enabled: false }).expect(409)
+  await archive().expect(409)
+  await agent.patch('/api/services/' + id.toUpperCase()).set(headers).send({ name: 'New' }).expect(409)
+  expect(await runCheck(id, { kind: 'scheduled', ownerId: owner })).toBeUndefined()
+  await scheduler.idle()
+  expect(hits).toEqual(['/courses/' + id])
+  expect((await history()).body.data).toMatchObject([{ reason: 'TIMEOUT', trigger: 'scheduled' }])
+  await observe('healthy')
+  expect((await history()).body.meta.total).toBe(2)
 })
