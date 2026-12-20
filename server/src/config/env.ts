@@ -17,6 +17,11 @@ const schema = z.object({
   SESSION_SECRET: z.string().trim().min(32),
   DEMO_MODE: z.enum(['true', 'false']).transform(value => value === 'true'),
   DEMO_PORT: port.default(4010),
+  TRUSTED_TARGET_URL: z.string().refine(value => {
+    if (!URL.canParse(value)) return false
+    const url = new URL(value)
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash
+  }).optional(),
   CHECK_INTERVAL_MS: z.coerce.number().int().min(10000).max(2147483647).default(60000),
   CHECK_TIMEOUT_MS: z.coerce.number().int().positive().max(3000).default(3000),
 }).superRefine((value, ctx) => {
@@ -27,7 +32,7 @@ const schema = z.object({
   if (new Set(ports).size !== ports.length) {
     ctx.addIssue({ code: 'custom', path: ['PORT'], message: 'Each listener needs its own port.' })
   }
-  if (value.CHECK_INTERVAL_MS < 60000 && !(value.DEMO_MODE && value.CHECK_INTERVAL_MS === 10000)) {
+  if (value.CHECK_INTERVAL_MS !== 60000 && !(value.DEMO_MODE && value.CHECK_INTERVAL_MS === 10000)) {
     ctx.addIssue({ code: 'custom', path: ['CHECK_INTERVAL_MS'], message: 'Invalid check interval.' })
   }
 })
@@ -48,11 +53,15 @@ export function parseConfig(env: NodeJS.ProcessEnv): Config {
   return result.data
 }
 
-export function testUri(config: Config): string {
+export function testUri(config: Config, suite?: 'monitoring' | 'browser'): string {
   const database = (uri: string) => uri.split('?')[0]!.split('/').pop()!.toLowerCase()
-  const name = database(config.MONGODB_TEST_URI)
-  if (!name.endsWith('_test') || name === database(config.MONGODB_URI)) {
+  const uri = config.MONGODB_TEST_URI
+  const name = database(uri)
+  const selected = suite ? uri.replace(/_test(?=\?|$)/i, '_' + suite + '_test') : uri
+  const main = database(config.MONGODB_URI)
+  if (!name.endsWith('_test') || name === main || database(selected) === main ||
+      (suite && database(selected) === name)) {
     throw new Error('Use a separate MongoDB database ending in _test.')
   }
-  return config.MONGODB_TEST_URI
+  return selected
 }
