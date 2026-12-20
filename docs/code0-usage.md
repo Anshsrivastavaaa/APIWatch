@@ -20,3 +20,13 @@ This section is reserved for Ansh. The trace above describes the implementation 
 | Comparison with the running code, Network panel and MongoDB | Pending |
 | Decision and rationale | Pending |
 | Actual result, timestamp and check ID | Pending |
+
+## Publication code path
+
+This is an implementation reference. Ansh's independent Code0 activity has not been recorded.
+
+1. `Sharing` in `client/src/components/Sharing.tsx` requests an authenticated preview and sends a public label plus explicit confirmation. The service PATCH validates that request under the owner's service guard.
+2. `PublicUpdate` uses a separate empty draft. The incident update endpoint checks ownership, publication, visibility and confirmation before storing a public owner note. System events and ordinary notes stay private.
+3. `publicRoutes` in `server/src/public/status.ts` runs before session middleware. It maps the slug to an owner and restricts the query to that owner's published, unarchived services. `statusRows` builds a new response from the public label, derived status, last check time and approved note text and times. It counts an unresolved manual incident when deciding whether a healthy service is Monitoring.
+4. `PublicStatus` in `client/src/pages/PublicStatus.tsx` is outside the private application shell. Its request omits credentials. React renders the updates as text. The public API returns 404 if there are no visible rows.
+5. The A14 test in `server/tests/dashboard.test.ts` checks the entire response shape. `scripts/dashboard-smoke.mjs` checks both JSON and rendered text for private markers, then verifies unpublishing and the owner's republication preview.
