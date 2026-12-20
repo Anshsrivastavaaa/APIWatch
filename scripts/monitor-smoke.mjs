@@ -4,6 +4,7 @@ export async function checkIncidentScreens(page, url) {
   const button = name => page.getByRole('button', { name, exact: true })
   const mode = value => page.getByLabel('Demo response').selectOption(value)
   const serviceLink = page.getByRole('link', { name: 'Courses API', exact: true })
+  const observed = []
   async function probe(httpStatus, reason) {
     const response = page.waitForResponse(r => r.url().endsWith('/checks') && r.request().method() === 'POST')
     await button('Run now').click()
@@ -15,6 +16,7 @@ export async function checkIncidentScreens(page, url) {
     assert.equal(check.reason, reason)
     assert.equal(check.passed, reason === null)
     await page.getByRole('article').first().getByText(check.id, { exact: true }).waitFor()
+    observed.push(check)
     return data
   }
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -100,4 +102,5 @@ export async function checkIncidentScreens(page, url) {
   await button('Resume').click()
   await button('Pause').waitFor()
   console.log('Private UI verified wrong-type HTTP 200, automatic recovery and closure, manual forms, rename, pause and resume.')
+  return observed
 }

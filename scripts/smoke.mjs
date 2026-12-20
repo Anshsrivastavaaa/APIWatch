@@ -147,7 +147,20 @@ async function monitoringSmoke() {
   await verify()
   console.log('Signing in again opened the same service and observation.')
   try {
-    await checkIncidentScreens(page, url)
+    const observed = await checkIncidentScreens(page, url)
+    const rows = await client.db().collection('checks')
+      .find({ serviceId: new ObjectId(service.id) }).sort({ checkedAt: 1, _id: 1 }).toArray()
+    const expected = [check, ...observed]
+    assert.equal(rows.length, expected.length)
+    for (const [i, row] of rows.entries()) {
+      const result = expected[i]
+      assert.equal(String(row._id), result.id)
+      assert.equal(row.checkedAt.toISOString(), result.checkedAt)
+      for (const field of ['runId', 'trigger', 'passed', 'httpStatus', 'reason', 'observedType']) {
+        assert.equal(row[field], result[field], field)
+      }
+    }
+    console.log('Browser and MongoDB agree on all', rows.length, 'checks:', rows.map(row => row.reason ?? 'PASS').join(', '))
   } catch (error) {
     await page.screenshot({ path: 'test-results/smoke-error.png', fullPage: true })
     throw error
