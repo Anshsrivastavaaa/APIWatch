@@ -11,7 +11,8 @@ import { loadConfig, testUri } from '../src/config/env.js'
 import { fixture } from '../src/demo/fixture.js'
 import { Check, Service, User } from '../src/models/index.js'
 
-const config = { ...loadConfig(), DEMO_MODE: true, APP_ORIGIN: 'http://127.0.0.1:5173', SESSION_SECRET: randomUUID() }
+const config = { ...loadConfig(), DEMO_MODE: true, APP_ORIGIN: 'http://127.0.0.1:5173',
+  SESSION_SECRET: randomUUID(), TRUSTED_TARGET_URL: undefined }
 const uri = testUri(config)
 const headers = { Origin: config.APP_ORIGIN, 'X-Pulse': '1' }
 const demo = { name: 'Courses API', targetId: 'demo-courses', rule: { field: 'courses', type: 'array' } }
@@ -181,7 +182,9 @@ it('F02 creates a private service, probes once and stores only safe observation 
   expect(response.text).not.toMatch(/password|ownerId|127\.0\.0\.1|\[\]|"body"/)
   expect((await owner.get('/api/services?q=Courses')).body.data).toEqual([service])
   expect((await owner.get('/api/services?q=.*')).body.data).toEqual([])
-  expect((await owner.get(path + '/checks')).body).toEqual({ data: [check], meta: { total: 1, page: 1, limit: 25 } })
+  expect((await owner.get(path + '/checks')).body).toEqual({
+    data: [check], meta: { total: 1, page: 1, limit: 25, metrics: { passed: 1, samples: 1, passRate: 1 } },
+  })
   await owner.get(path + '/checks?limit=101').expect(400)
   await run(owner, path).expect(201)
   expect((await owner.get(path + '/checks?limit=1&page=2')).body.data).toEqual([check])
