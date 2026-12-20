@@ -9,7 +9,7 @@ const event = new Schema({
   kind: { type: String, required: true },
   actor: { type: String, enum: ['owner', 'system'], required: true },
   text: { type: String, required: true },
-  visibility: { type: String, enum: ['private'], default: 'private' },
+  visibility: { type: String, enum: ['private', 'public'], default: 'private' },
   from: String, to: String, runId: String,
 }, { _id: false })
 
