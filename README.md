@@ -1,6 +1,8 @@
 # Pulse
 
-Pulse runs scheduled and manual HTTP checks against server-approved targets. Each account owns its services and private incident timelines. MongoDB retains checks for seven days. Incident records outlive the checks.
+A course catalog can return HTTP 200 and still break its clients. Pulse checks the status code and, optionally, the type of a top-level JSON field. With the demo rule, `{"courses":[]}` passes and `{"courses":null}` fails.
+
+Register locally, run a check, investigate an incident and confirm recovery. Each owner gets a private dashboard with check history, response times and incident timelines. Owners can share selected services on a read-only status page.
 
 ## Run locally
 
