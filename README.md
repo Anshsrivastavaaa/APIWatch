@@ -83,10 +83,14 @@ In **Courses API**, select a **Demo response**. Each selection controls future H
 | Unavailable | `unavailable` | HTTP 503 | HTTP_STATUS |
 | Slow | `slow` | Delayed beyond the deadline | TIMEOUT |
 
-1. Select **Wrong type**. Run checks until you have three consecutive failures, counting scheduled runs. The first two show Degraded. The third shows Down and opens a high-severity automatic incident. Continued failures keep that incident open.
-2. Switch to **Healthy** and run again. The service returns to Healthy and the incident stays active in Monitoring. Another failure returns the same incident to Investigating.
-3. After a fresh pass, follow the incident link, enter a reason and choose **Confirm resolution**. Monitoring must be enabled. A later outage gets a new incident.
-4. To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. Descriptions, transition reasons and private notes stay private.
+Keep the default 60-second interval. Count all completed checks on screen, including scheduled ones.
+
+1. Start with one healthy result. Select **Wrong type** and use **Run now** until three consecutive failures appear. Each returns HTTP 200. The first two show Degraded. The third shows Down and opens a high-severity automatic incident.
+2. Run a fourth failure. Open the same incident, enter a private investigation note and select **Add note**. The runner reuses the active automatic incident. A partial unique index also prevents a second active automatic incident for this service.
+3. Follow **Courses API**, switch to **Healthy** and run again. The service returns to Healthy while the incident moves to Monitoring. A failure before confirmation returns that same incident to Investigating.
+4. After a fresh pass, open the incident, enter a reason and choose **Confirm resolution**. Look for the closing time on the timeline. Monitoring must be enabled. A later outage gets a new incident.
+
+To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. Descriptions, transition reasons and private notes stay private.
 
 Mutations require JSON, the configured `Origin` and `X-Pulse: 1`. Send an empty object for logout and Run now. Login and registration share a 15-request limit per minute per IP. Run now allows 30 per minute per IP. A second in-flight check on the same service returns 409. The lock is local to the single server process.
 
