@@ -8,9 +8,18 @@ import { Incident } from '../models/incident.js'
 import { type Control, ownedService } from '../monitoring/control.js'
 import { createRunner } from '../monitoring/runCheck.js'
 import { literal, objectId, pagination, search } from './validation.js'
+import { dashboard, metrics, serviceRows } from './dashboard.js'
+import { statusRows } from '../public/status.js'
 
-const listQuery = z.strictObject({ ...pagination, q: search })
+const listQuery = z.strictObject({ ...pagination, q: search,
+  health: z.enum(['healthy', 'degraded', 'down', 'unknown', 'paused', 'stale']).optional() })
 const historyQuery = z.strictObject(pagination)
+const publicLabel = z.string().trim().min(1, 'Enter a public label.').max(80)
+const sharing = z.union([
+  z.strictObject({ published: z.literal(true), publicLabel, confirmed: z.literal(true) }),
+  z.strictObject({ published: z.literal(false) }),
+  z.strictObject({ publicLabel, confirmed: z.literal(true).optional() }),
+])
 
 export function serviceRoutes(control: Control) {
   const { config, now, view } = control
@@ -39,25 +48,44 @@ export function serviceRoutes(control: Control) {
     })
     res.status(201).json({ data: view(service) })
   })
+  router.get('/dashboard', async (req, res) => {
+    z.strictObject({}).parse(req.query)
+    res.json({ data: await dashboard(control, res.locals.owner) })
+  })
   router.get('/services', async (req, res) => {
-    const { page, limit, q } = listQuery.parse(req.query)
-    const filter = { ownerId: res.locals.owner, archivedAt: null, ...(q && { name: literal(q) }) }
-    const [rows, total] = await Promise.all([
-      Service.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
-      Service.countDocuments(filter),
-    ])
-    res.json({ data: rows.map(view), meta: { page, limit, total } })
+    const { page, limit, q, health } = listQuery.parse(req.query)
+    const rows = await serviceRows(control, res.locals.owner, 1, q ? literal(q) : undefined)
+    const matching = rows.map(row => row.service).filter(row => !health || row.state === health)
+    res.json({ data: matching.slice((page - 1) * limit, page * limit), meta: { page, limit, total: matching.length } })
   })
   router.get('/services/:id', async (req, res) => {
     const service = await ownedService(objectId.parse(req.params.id), res.locals.owner)
     res.json({ data: view(service) })
   })
+  router.get('/services/:id/public-preview', async (req, res) => {
+    const service = await ownedService(objectId.parse(req.params.id), res.locals.owner)
+    const [data] = await statusRows([service], control)
+    res.json({ data })
+  })
   router.patch('/services/:id', async (req, res) => {
     const id = objectId.parse(req.params.id)
     const owner = res.locals.owner
-    const changes = edit.parse(req.body)
+    const publication = req.body && ('published' in req.body || 'publicLabel' in req.body)
+      ? sharing.parse(req.body) : undefined
+    const changes = publication ? {} : edit.parse(req.body)
     const data = await control.exclusive(id, owner, async () => {
       const service = await ownedService(id, owner)
+      if (publication) {
+        if ('publicLabel' in publication) {
+          if (service.published && !publication.confirmed) {
+            throw new Problem(400, 'CONFIRM', 'Confirm the new label before publishing.')
+          }
+          service.publicLabel = publication.publicLabel
+        }
+        if ('published' in publication) service.published = publication.published
+        await service.save()
+        return view(service)
+      }
       const targetChanged = changes.targetId !== undefined && changes.targetId !== service.targetId
       const changed = targetChanged ||
         (changes.expectedStatus !== undefined && changes.expectedStatus !== service.expectedStatus) ||
@@ -100,6 +128,7 @@ export function serviceRoutes(control: Control) {
         throw new Problem(409, 'ACTIVE_INCIDENT', 'Resolve open incidents before archiving.')
       }
       service.enabled = false
+      service.published = false
       service.archivedAt = new Date(now())
       await service.save()
       control.retryAfter.delete(id)
@@ -127,9 +156,8 @@ export function serviceRoutes(control: Control) {
     const rows = await Check.find(filter).sort({ checkedAt: -1, _id: -1 }).limit(100)
     const total = rows.length
     const passed = rows.filter(row => row.passed).length
-    const metrics = { passed, samples: total, passRate: total ? passed / total : null }
     const data = rows.slice((page - 1) * limit, page * limit).map(checkView)
-    res.json({ data, meta: { page, limit, total, metrics } })
+    res.json({ data, meta: { page, limit, total, metrics: metrics(passed, total) } })
   })
   return router
 }

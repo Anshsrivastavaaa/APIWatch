@@ -64,9 +64,34 @@ In **Courses API**, select a **Demo response**. Each selection controls future H
 1. Select **Wrong type**. Run checks until you have three consecutive failures, counting scheduled runs. The first two show Degraded. The third shows Down and opens a high-severity automatic incident. Continued failures keep that incident open.
 2. Switch to **Healthy** and run again. The service returns to Healthy and the incident stays active in Monitoring. Another failure returns the same incident to Investigating.
 3. After a fresh pass, follow the incident link, enter a reason and choose **Confirm resolution**. Monitoring must be enabled. A later outage gets a new incident.
-4. To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. All descriptions, reasons and updates are private.
+4. To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. Descriptions, transition reasons and private notes stay private.
 
 Mutations require JSON, the configured `Origin` and `X-Pulse: 1`. Send an empty object for logout and Run now. Login and registration share a 15-request limit per minute per IP. Run now allows 30 per minute per IP. A second in-flight check on the same service returns 409. The lock is local to the single server process.
+
+## Use the dashboard
+
+Sign in to open [Dashboard](http://127.0.0.1:5173/dashboard). The dashboard prioritizes services that need attention and refreshes every ten seconds while visible. Its totals include paused services and exclude archived services. The pass rate adds successful checks across all services and divides by their combined sample count. Each service contributes at most 100 unexpired checks since its last monitoring configuration change. A service with no observations contributes zero samples.
+
+Use **Services** to search by name, filter by health, pause or run a check. Service details show the latest HTTP result alongside the JSON validation outcome. The response chart breaks wherever a request timed out or returned no HTTP response. History shows the measured elapsed time for those attempts. The incident timer starts when Pulse detects or records the incident. The actual outage may have started earlier.
+
+## Share a local status page
+
+All services start private. To share one, open its details, select **Publish service**, supply a public label and review the preview. **Confirm publication** exposes only that label, derived status, last check time and approved update text and times. Use **View status page** to open the read-only page at `/status/:slug`. Anyone who can reach the app and has the link can read it. The default loopback URL is a local demo.
+
+**Add note** always writes privately. On an open incident for a published service, **Public update** starts with a separate empty draft. Review its text and select **Confirm public update**. Treat public labels and updates as visitor-facing text. Leave account details, private URLs and credentials out.
+
+The visitor sees Paused for disabled monitoring, Unknown for absent or stale observations, Unavailable for Down, and Degraded for degraded health. A fresh healthy observation appears as Monitoring while any incident remains open. It becomes Operational when all incidents are resolved.
+
+**Unpublish** removes the service from subsequent anonymous requests. Archiving also removes it. When nothing is published, the link returns 404 from the public API. Earlier approved updates remain in the owner's records and appear in the preview before republishing. The public view refreshes every ten seconds while visible.
+
+| API | Contract |
+|---|---|
+| `GET /api/dashboard` | Owner totals, combined metrics, service summaries, active and recent incidents |
+| `GET /api/services?health=paused` | Filter by healthy, degraded, down, unknown, paused or stale. Supports literal search with `q`. |
+| `GET /api/services/:id/public-preview` | Owner-only view of the visitor fields, including previous public updates |
+| `PATCH /api/services/:id` | Send `{"published":true,"publicLabel":"Catalog","confirmed":true}` to publish or `{"published":false}` to unpublish |
+| `POST /api/incidents/:id/updates` | Send `text` with optional `visibility` defaulting to `private`. Public visibility requires `confirmed: true` on a published service. |
+| `GET /api/public/status/:slug` | Anonymous, read-only and uncached. Unknown or empty pages return 404. |
 
 ## Verify
 
@@ -78,8 +103,11 @@ npm run typecheck
 npm test
 npm run build
 npm run smoke
+npm run smoke:dashboard
 ```
 
 Vitest runs once. The integration tests use isolated MongoDB databases, a controlled clock and a real loopback HTTP server. The browser check additionally requires installed Chrome, or set `PULSE_BROWSER=msedge` for Edge. It starts its own app on ports 15173, 14000 and 14010. The first phase disables the timer for deterministic manual checks, restarts Node, compares results against MongoDB, checks a second session and exercises the incident forms. The second phase closes Chrome and starts the scheduler at the 10-second demo interval. The browser reopens to verify the saved timestamp and ID. Screenshots stay in ignored `test-results/`. The smoke run leaves its disposable records in the browser test database for inspection.
 
-See [test evidence](docs/testing.md) for the recorded runs and [the Run now trace](docs/code0-usage.md) for the code path.
+Run the two smoke commands sequentially because they share ports. `npm run smoke:dashboard` uses disposable browser test accounts at 1440 and 390 pixels. It tests the private workflow, validation, chart gaps, anonymous field selection, publication previews, immediate 404 after unpublishing and account switching. It never publishes production data.
+
+See [test evidence](docs/testing.md) for the recorded runs and [the implementation trace](docs/code0-usage.md) for the code paths. UI controls adapted from shadcn/ui retain the [upstream license](client/src/components/ui/LICENSE.md).

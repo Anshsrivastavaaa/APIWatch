@@ -6,6 +6,7 @@ import { MongoClient, ObjectId } from 'mongodb'
 import { chromium } from 'playwright-core'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { checkIncidentScreens } from './monitor-smoke.mjs'
+import { dashboardSmoke } from './dashboard-smoke.mjs'
 import { loadConfig, testUri } from '../server/src/config/env.ts'
 
 const config = loadConfig()
@@ -54,6 +55,16 @@ try {
   await client.connect()
   await start()
   browser = await chromium.launch({ channel: process.env.PULSE_BROWSER || 'chrome', headless: true })
+  if (process.argv.includes('--dashboard')) {
+    for (const width of [1440, 390]) await dashboardSmoke(browser, origin, width)
+  } else await monitoringSmoke()
+} finally {
+  await browser?.close()
+  await stop()
+  await client.close()
+}
+
+async function monitoringSmoke() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   page.setDefaultTimeout(12000)
   const button = name => page.getByRole('button', { name, exact: true })
@@ -61,6 +72,7 @@ try {
   await button('Sign in').waitFor()
   await page.screenshot({ path: 'test-results/login.png' })
   await page.getByRole('link', { name: 'Create account' }).click()
+  await button('Create account').waitFor()
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await button('Create account').click()
@@ -104,6 +116,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(url)
   await verify()
+  await page.locator('.chart svg').first().waitFor()
   await page.screenshot({ path: 'test-results/mobile.png', fullPage: true })
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth), true)
   console.log('Refresh and Node restart preserved the session, timestamp and single check ID.')
@@ -130,7 +143,7 @@ try {
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await button('Sign in').click()
-  await page.getByRole('link', { name: /Courses API/ }).click()
+  await page.getByRole('link', { name: /^Courses API/ }).click()
   await verify()
   console.log('Signing in again opened the same service and observation.')
   try {
@@ -176,8 +189,4 @@ try {
   await reopened.getByRole('button', { name: 'Sign out' }).click()
   await reopened.getByRole('button', { name: 'Sign in' }).waitFor()
   console.log('Archive removed the service from the active list.')
-} finally {
-  await browser?.close()
-  await stop()
-  await client.close()
 }

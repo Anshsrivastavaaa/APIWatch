@@ -1,13 +1,13 @@
 import { useMutation } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { client, request, sessionKey, type User } from '../api'
+import { replaceSession, request, type User } from '../api'
 import { FieldError } from '../components/Feedback'
 
 export function Auth({ register = false }: { register?: boolean }) {
   const submit = useMutation({
     mutationFn: (body: object) => request<{ data: User }>(register ? '/auth/register' : '/auth/login', body),
-    onSuccess: ({ data }) => client.setQueryData(sessionKey, data),
+    onSuccess: ({ data }) => replaceSession(data),
   })
   return <section className="panel">
     <h1>{register ? 'Create your account' : 'Welcome back'}</h1>

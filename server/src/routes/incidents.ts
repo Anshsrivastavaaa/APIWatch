@@ -19,7 +19,10 @@ const filter = z.strictObject({
 const change = z.union([
   z.strictObject({ severity }), z.strictObject({ status, reason: note }),
 ])
-const update = z.strictObject({ text: note })
+const update = z.union([
+  z.strictObject({ text: note, visibility: z.literal('private').default('private') }),
+  z.strictObject({ text: note, visibility: z.literal('public'), confirmed: z.literal(true) }),
+])
 
 function missing() {
   return new Problem(404, 'NOT_FOUND', 'Incident not found.')
@@ -36,6 +39,7 @@ export function incidentRoutes(control: Control) {
   const router = Router()
   function detail(item: IncidentDoc, service: InstanceType<typeof Service>) {
     return { ...incidentView(item), serviceName: service.name, serviceArchived: !!service.archivedAt,
+      publicLabel: service.published ? service.publicLabel : null,
       allowedStatuses: transitions(item, service, control) }
   }
   async function mutate(id: string, owner: string, apply: (item: IncidentDoc, service: InstanceType<typeof Service>) => void) {
@@ -101,9 +105,12 @@ export function incidentRoutes(control: Control) {
     res.json({ data })
   })
   router.post('/:id/updates', async (req, res) => {
-    const { text } = update.parse(req.body)
-    const data = await mutate(objectId.parse(req.params.id), res.locals.owner, item => {
-      event(item, new Date(control.now()), 'note', text)
+    const { text, visibility } = update.parse(req.body)
+    const data = await mutate(objectId.parse(req.params.id), res.locals.owner, (item, service) => {
+      if (visibility === 'public' && (!service.published || !service.publicLabel)) {
+        throw new Problem(409, 'UNPUBLISHED', 'Publish the service before sharing an update.')
+      }
+      event(item, new Date(control.now()), 'note', text, { visibility })
     })
     res.status(201).json({ data })
   })

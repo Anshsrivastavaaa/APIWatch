@@ -1,51 +1,35 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronRight, Plus, Search, Server } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { displayHealth, request, type Page, type Service } from '../api'
-import { Badge, Pager, Retry, timestamp } from '../components/Feedback'
-import { ServiceForm } from '../components/ServiceForm'
+import { request, type Page, type Service } from '../api'
+import { Pager, Retry } from '../components/Feedback'
+import { EmptyServices, ServiceEditor, ServiceTable } from '../components/ServiceTable'
 
 export function Services() {
-  const [adding, setAdding] = useState(false)
   const [q, setQuery] = useState('')
+  const [health, setHealth] = useState('')
   const [page, setPage] = useState(1)
+  const params = new URLSearchParams({ page: String(page), q })
+  if (health) params.set('health', health)
   const services = useQuery({
-    queryKey: ['services', q, page],
-    refetchInterval: 10000,
-    placeholderData: keepPreviousData,
-    queryFn: () => request<Page<Service>>('/services?page=' + page + '&q=' + encodeURIComponent(q)),
+    queryKey: ['services', q, health, page], refetchInterval: 10000, placeholderData: keepPreviousData,
+    queryFn: () => request<Page<Service>>('/services?' + params),
   })
   const rows = services.data?.data ?? []
-  const showList = !!q || !!rows.length
+  const showList = !!q || !!health || !!rows.length
   return <>
-    <div className="row">
-      <h1>Services</h1>
-      {showList && !adding && <button onClick={() => setAdding(true)}><Plus size={17} />Add service</button>}
-    </div>
-    {adding && <ServiceForm close={() => setAdding(false)} />}
-    {showList && <label className="search">
-      <Search size={16} />
+    <div className="row page-heading"><h1>Services</h1>{showList && <ServiceEditor />}</div>
+    {showList && <div className="filters service-filters">
       <input type="search" maxLength={80} aria-label="Search services" placeholder="Search services" value={q}
         onChange={event => { setPage(1); setQuery(event.target.value) }} />
-    </label>}
-    {services.isPending ? <p role="status">Loading services…</p> : services.isError ? <Retry query={services} /> :
-      !rows.length && q ? <p className="panel">No matching services.</p> :
-      !rows.length && !adding && <section className="panel empty">
-      <Server size={34} />
-      <h2>Add your first service</h2>
-      <p>Check the HTTP status and JSON response of a configured target.</p>
-      <button onClick={() => setAdding(true)}><Plus size={17} />Add service</button>
-    </section>}
-    {!!rows.length && <div className="panel list">
-      {rows.map(service => <Link className="service" key={service.id} to={'/services/' + service.id}>
-        <strong>{service.name}</strong>
-        <Badge state={displayHealth(service)} />
-        <code>{service.lastLatencyMs === null ? '—' : service.lastLatencyMs + ' ms'}</code>
-        <code>{service.lastCheckedAt ? timestamp(service.lastCheckedAt) : 'Never checked'}</code>
-        <ChevronRight size={18} />
-      </Link>)}
+      <select value={health} aria-label="Filter health" onChange={event => { setPage(1); setHealth(event.target.value) }}>
+        <option value="">All health states</option>
+        {['healthy', 'degraded', 'down', 'unknown', 'paused', 'stale'].map(state =>
+          <option key={state} value={state}>{state[0]!.toUpperCase() + state.slice(1)}</option>)}
+      </select>
     </div>}
+    {services.isPending ? <p role="status">Loading services…</p> : services.isError ? <Retry query={services} /> :
+      !showList ? <EmptyServices /> : !rows.length ? <p className="panel">No matching services.</p> :
+        <ServiceTable services={rows} />}
     {services.data && <Pager meta={services.data.meta} onPage={setPage} />}
   </>
 }
