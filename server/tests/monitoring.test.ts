@@ -202,3 +202,36 @@ it('A11 preserves history on rename, skips paused and archived services, and nev
   expect((await agent.get('/api/services')).body.data).toEqual([])
   expect(await Check.countDocuments({ serviceId: id })).toBe(4)
 })
+
+const incidentPath = (key: string) => '/api/incidents/' + key
+const detail = async (key: string) => (await agent.get(incidentPath(key)).expect(200)).body.data
+async function openAutomatic() {
+  await observe('wrong_type')
+  await observe('wrong_type')
+  return (await observe('wrong_type')).incident
+}
+
+it('A02 denies foreign demo, edit, archive, incident, note and transition operations', async () => {
+  const active = await openAutomatic()
+  const { agent: other } = await account()
+  const url = incidentPath(active.id)
+  await other.get(path).expect(404)
+  await other.get(path + '/checks').expect(404)
+  await other.post(path + '/checks').set(headers).send({}).expect(404)
+  await other.patch(path).set(headers).send({ enabled: false }).expect(404)
+  await other.patch(path + '/demo').set(headers).send({ mode: 'healthy' }).expect(404)
+  await other.delete(path).set(headers).send({}).expect(404)
+  await other.get(url).expect(404)
+  await other.patch(url).set(headers).send({ severity: 'low' }).expect(404)
+  await other.post(url + '/updates').set(headers).send({ text: 'denied' }).expect(404)
+  await other.post('/api/incidents').set(headers).send({
+    serviceId: id, title: 'Example', severity: 'low', description: 'denied',
+  }).expect(404)
+  await other.get('/api/incidents?serviceId=' + id).expect(404)
+  expect((await other.get('/api/incidents')).body.meta.total).toBe(0)
+  expect((await other.get('/api/services')).body.meta.total).toBe(0)
+  expect(hits).toHaveLength(3)
+  expect((await detail(active.id)).timeline).toHaveLength(1)
+  await request(app).get(url).expect(401)
+  await agent.patch(url).set({ ...headers, Origin: 'https://elsewhere.test' }).send({ severity: 'low' }).expect(403)
+})
