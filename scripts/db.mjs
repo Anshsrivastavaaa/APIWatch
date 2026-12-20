@@ -27,6 +27,8 @@ function createLocalEnv() {
 
 async function ping() {
   try {
+    // A failed implicit connection leaves a closed topology on the first cold start.
+    await local.connect()
     await admin.command({ ping: 1 })
     return true
   } catch {
