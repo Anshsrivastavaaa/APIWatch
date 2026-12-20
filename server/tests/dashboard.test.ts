@@ -79,7 +79,7 @@ afterAll(async () => {
   fixtureServer.close()
   fixtureServer.closeAllConnections()
   try {
-    const keys = await Service.distinct('_id', { ownerId: { $in: owners } })
+    const keys = await Service.find({ ownerId: { $in: owners } }).distinct('_id')
     await Incident.deleteMany({ serviceId: { $in: keys } })
     await Check.deleteMany({ serviceId: { $in: keys } })
     await Service.deleteMany({ _id: { $in: keys } })
