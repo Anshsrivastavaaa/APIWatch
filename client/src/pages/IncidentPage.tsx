@@ -1,10 +1,29 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, LockKeyhole } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import { client, request, type IncidentDetail } from '../api'
-import { Badge, Retry, timestamp } from '../components/Feedback'
+import { request, type IncidentDetail, type Service, type History } from '../api'
+import { Badge, duration, Retry, timestamp } from '../components/Feedback'
 
-type Action = { severity: string } | { status: string, reason: string } | { text: string }
+import { Observation } from '../components/Observation'
+import { PublicUpdate } from '../components/Sharing'
+
+type Action = { severity: string } | { status: string, reason: string } | { text: string, visibility: 'private' }
+
+function MeasuredState({ serviceId }: { serviceId: string }) {
+  const path = '/services/' + serviceId
+  const service = useQuery({ queryKey: ['service', serviceId], refetchInterval: 10000,
+    queryFn: () => request<{ data: Service }>(path) })
+  const checks = useQuery({ queryKey: ['checks', serviceId, 'window'], refetchInterval: 10000,
+    queryFn: () => request<History>(path + '/checks?limit=100') })
+  if (service.isError) return <Retry query={service} />
+  if (checks.isError) return <Retry query={checks} />
+  if (service.isPending || checks.isPending) return <p role="status">Loading service…</p>
+  const latest = checks.data.data[0]
+  return <section className="panel measured">
+    <div className="actions">Service health <Badge state={service.data.data.state} /></div>
+    {latest ? <Observation service={service.data.data} check={latest} /> : <span>No checks yet</span>}
+  </section>
+}
 
 function Actions({ item }: { item: IncidentDetail }) {
   const path = '/incidents/' + item.id
@@ -12,11 +31,6 @@ function Actions({ item }: { item: IncidentDetail }) {
     mutationFn: (body: Action) => 'text' in body
       ? request<{ data: IncidentDetail }>(path + '/updates', body)
       : request<{ data: IncidentDetail }>(path, body, 'PATCH'),
-    onSuccess: result => {
-      client.setQueryData(['incident', item.id], result)
-      void client.invalidateQueries({ queryKey: ['incidents'] })
-    },
-    onError: () => { void client.invalidateQueries({ queryKey: ['incident', item.id] }) },
   })
   return <aside className="panel incident-actions">
     <h2>Manage incident</h2>
@@ -46,11 +60,12 @@ function Actions({ item }: { item: IncidentDetail }) {
     <form onSubmit={event => {
       event.preventDefault()
       const form = event.currentTarget
-      save.mutate({ text: String(new FormData(form).get('text')) }, { onSuccess: () => form.reset() })
+      save.mutate({ text: String(new FormData(form).get('text')), visibility: 'private' }, { onSuccess: () => form.reset() })
     }}>
       <label>Private note<textarea rows={3} name="text" maxLength={1000} required /></label>
       <button className="secondary" disabled={save.isPending}><LockKeyhole size={15} />Add note</button>
     </form>
+    <PublicUpdate item={item} />
   </aside>
 }
 
@@ -68,17 +83,18 @@ export function IncidentPage() {
     </div>
     <p className="mt-2">{item.serviceArchived ? item.serviceName + ' (archived)' :
       <Link to={'/services/' + item.serviceId}>{item.serviceName}</Link>}
-      <span className="capitalize"> · {item.source} · {item.severity} severity</span></p>
+      <span className="capitalize"> · {item.source} · {item.severity} severity</span> · {duration(item.openedAt, item.resolvedAt)} since detection{item.resolvedAt && ' until resolution'}</p>
+    {!item.serviceArchived && <MeasuredState serviceId={item.serviceId} />}
     {item.source === 'automatic' && item.active && <p className="mt-3 text-sm">
       {item.recoveredAt ? 'Recovery detected. Confirm resolution after checking the service.' :
         'A passing check will move this incident to Monitoring.'}</p>}
     <div className={item.active ? 'incident-detail' : ''}>
       <section className="panel">
-        <h2>Private timeline</h2>
+        <h2>Incident timeline</h2>
         <ol className="timeline">{item.timeline.map(entry =>
           <li key={entry.id}>
             <div className="row">
-              <strong className="capitalize">{entry.kind} · {entry.actor}</strong>
+              <strong className="capitalize">{entry.kind} · {entry.actor} · {entry.visibility}</strong>
               <time dateTime={entry.at}>{timestamp(entry.at)}</time>
             </div>
             {entry.to && <p className="text-sm capitalize">{entry.from && entry.from + ' → '}{entry.to}</p>}

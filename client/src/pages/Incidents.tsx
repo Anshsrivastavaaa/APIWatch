@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { client, request, type Incident, type Page, type Service } from '../api'
-import { Badge, FieldError, Pager, Retry, timestamp } from '../components/Feedback'
+import { request, type Incident, type Page, type Service } from '../api'
+import { Badge, duration, FieldError, Pager, Retry, timestamp } from '../components/Feedback'
 
 const severities = ['low', 'medium', 'high', 'critical']
 const statuses = ['investigating', 'identified', 'monitoring', 'resolved']
@@ -18,7 +18,6 @@ function Report({ serviceId, close }: { serviceId: string, close: () => void }) 
   const create = useMutation({
     mutationFn: (body: object) => request<{ data: Incident }>('/incidents', body),
     onSuccess: ({ data }) => {
-      void client.invalidateQueries({ queryKey: ['incidents'] })
       navigate('/incidents/' + data.id)
     },
   })
@@ -90,7 +89,7 @@ export function Incidents() {
       !list.data.data.length ? <p className="panel">No incidents match this view.</p> : <>
         <div className="panel list">
           {list.data.data.map(item => <Link className="incident-row" key={item.id} to={'/incidents/' + item.id}>
-            <div><strong>{item.title}</strong><p className="text-sm">{item.serviceName} · {item.source}</p></div>
+            <div><strong>{item.title}</strong><p className="text-sm">{item.serviceName} · {item.source} · {duration(item.openedAt, item.resolvedAt)} elapsed</p></div>
             <span className="capitalize">{item.severity}</span>
             <Badge state={item.status} />
             <time dateTime={item.openedAt}>{timestamp(item.openedAt)}</time>
