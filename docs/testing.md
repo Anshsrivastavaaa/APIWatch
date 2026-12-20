@@ -42,6 +42,18 @@ The evidence below refers to the [foundation](../server/tests/foundation.test.ts
 | A15 | Browser closure leaves checks running | With Chrome closed, the scheduler stored checks at 08:01:41.039 and 08:01:51.087 UTC. Reopened history matched the second ID and MongoDB completion time. | [Smoke script](../scripts/smoke.mjs), scheduled phase | PASS |
 | A16 | A new checkout and account work on desktop and mobile | Fresh npm installation, cold start and readiness worked. Disposable accounts exercised 1440 and 390 px with no horizontal overflow or author credentials. | Clean setup above and [dashboard smoke](../scripts/dashboard-smoke.mjs) | PASS |
 
+### Earlier regressions
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| F01 | Invalid input makes no outbound request | Empty names, URLs, unapproved targets and nested rules failed before any fixture hit. | Foundation F01 | PASS |
+| F02 | Persist one safe observation through reload and restart | The first manual result at 08:01:26.100 UTC matched the row by ID and time, remained the sole check after restart and survived a new login. Session, unique and TTL indexes were present. | Both foundation F02 cases and smoke | PASS |
+| F03 | Failed inserts leave service and history intact | A duplicate run ID caused a 503. Both snapshots were unchanged. The next run returned 201. | Foundation F03 | PASS |
+| U01 | Weight pass rate by sample count and break missing responses in charts | 1/1 plus 1/3 yielded 50% across pages. A 102-row service contributed 100 samples. A real timeout split the SVG line into two paths. | Both dashboard U01 cases and browser chart assertion | PASS |
+| U02 | Respect open manual issues and freshness | A healthy service stayed Monitoring until manual closure. One millisecond beyond freshness gave Unknown. Pause took priority. | Dashboard U02 | PASS |
+| U03 | Private workflow works at both widths | Create, edit, pause, run, note, resolve, search, filter and archive passed. Focus returned after Escape. Validation and disabled actions worked. | Dashboard smoke at 390 and 1440 px | PASS |
+| U04 | Hide foreign, archived and unpublished content | The preview retained the earlier approved update. Archiving excluded the service. Removing the final service produced 404. Account switching and Back did not reveal the previous owner. | Dashboard A02, A14/U04, archive test and browser suite | PASS |
+
 ## Foundation verification
 
 Run on 20 December 2026, India time. Baseline `694b6f2a8237e50d0cd8ff23593e3b196a72be4f` was one commit ahead of origin/main. Untracked work included both workspace manifests and TypeScript settings, the root package and lockfile, ESLint, the database script, server configuration, models, access middleware and auth routes. There were no staged changes.
