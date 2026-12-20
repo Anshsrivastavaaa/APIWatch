@@ -402,3 +402,32 @@ it('A12 rolls back after insert and after service save, backs off and retries wi
   expect(await Incident.countDocuments({ serviceId: id })).toBe(1)
   expect((await observe('healthy')).incident.status).toBe('monitoring')
 })
+
+it('A03 keeps the configured HTTPS address private and rejects demo controls on other targets', async () => {
+  const external = await createApp({ ...config, TRUSTED_TARGET_URL: 'https://example.test/private-path' })
+  const owner = request.agent(external)
+  const registered = await owner.post('/api/auth/register').set(headers)
+    .send({ email: randomUUID() + '@example.test', password: randomUUID() }).expect(201)
+  owners.push(registered.body.data.id)
+  const targets = await owner.get('/api/targets').expect(200)
+  expect(targets.body.data).toContainEqual({ id: 'trusted', label: 'Configured HTTPS endpoint' })
+  expect(targets.text).not.toContain('private-path')
+  const created = await owner.post('/api/services').set(headers).send({ ...demo, targetId: 'trusted' }).expect(201)
+  expect(created.body.data.demoMode).toBeNull()
+  await owner.patch('/api/services/' + created.body.data.id + '/demo').set(headers).send({ mode: 'slow' }).expect(409)
+  expect(hits).toHaveLength(0)
+})
+
+it('A10 locks owner transitions and updates while a slow scheduled check is in flight', async () => {
+  const incident = await manual()
+  await mode('slow')
+  const scheduler = createScheduler(control)
+  const sent = once(server, 'request')
+  await scheduler.tick()
+  await sent
+  await move(incident.id, 'identified').expect(409)
+  await agent.post(incidentPath(incident.id) + '/updates').set(headers).send({ text: 'wait' }).expect(409)
+  await scheduler.idle()
+  expect((await detail(incident.id)).timeline).toHaveLength(1)
+  await move(incident.id, 'identified').expect(200)
+})
