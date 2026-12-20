@@ -4,6 +4,26 @@ A course catalog can return HTTP 200 and still break its clients. Pulse checks t
 
 Register locally, run a check, investigate an incident and confirm recovery. Each owner gets a private dashboard with check history, response times and incident timelines. Owners can share selected services on a read-only status page.
 
+## How a check works
+
+```mermaid
+flowchart LR
+  UI[React and TanStack Query] -->|Run now| API[Express session and owner check]
+  API --> Runner[Per-service guard and runner]
+  Timer[Node scheduler] -->|Due services| Runner
+  Runner -->|GET| Target[Loopback fixture or configured HTTPS target]
+  Target -->|Status and bounded body| Rule[Validate response]
+  Rule -->|One transaction| DB[(MongoDB replica set)]
+  DB -->|Owner-scoped results| API
+  API --> UI
+  DB -->|Published services| Public[Public field selection]
+  Public --> Visitor[Signed-out status page]
+```
+
+The React and TypeScript client uses Vite, Tailwind and Recharts. Express stores sessions in MongoDB and derives the owner from the session. Private service queries include that owner. An incident must belong to one of the owner's services. The [public route](server/src/public/status.ts) builds a separate response with only visitor-facing fields.
+
+The [runner](server/src/monitoring/runCheck.ts) makes one HTTP request before starting the Mongoose transaction. A retry can repeat the database writes without sending a second probe. If a write fails, MongoDB rolls back the check, service changes and incident event together. A database fault therefore cannot count as a failed observation.
+
 ## Run locally
 
 Use Node **22.19.0**, npm 10 and **MongoDB Community Server 8.0**. The default setup runs a native single-node replica set on loopback. A standalone MongoDB process cannot commit the check and service update together.
