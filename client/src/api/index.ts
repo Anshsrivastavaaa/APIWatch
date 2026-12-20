@@ -36,12 +36,6 @@ export type PublicRow = {
   publicLabel: string | null, status: string, lastCheckedAt: string | null, updates: { at: string, text: string }[],
 }
 
-export function displayHealth(service: Service) {
-  if (!service.enabled) return 'paused'
-  if (service.health === 'unknown') return 'unknown'
-  return service.stale ? 'stale' : service.health
-}
-
 export class RequestError extends Error {
   constructor(message: string, readonly fields: Record<string, string> = {}, readonly status = 0) {
     super(message)
