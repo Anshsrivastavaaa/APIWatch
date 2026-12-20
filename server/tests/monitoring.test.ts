@@ -358,3 +358,15 @@ it('A09 separates manual decisions, enforces transitions, literal filters, and p
   await archive().expect(204)
   expect((await detail(key)).timeline).toEqual(closed.timeline)
 })
+
+it('verifies the partial unique index and enforces it independently of the runner', async () => {
+  expect(await Incident.collection.indexes()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ key: { serviceId: 1, openedAt: -1 } }),
+    expect.objectContaining({ key: { serviceId: 1 }, unique: true,
+      partialFilterExpression: { source: 'automatic', active: true } }),
+  ]))
+  await openAutomatic()
+  await expect(Incident.create({ serviceId: id, source: 'automatic', severity: 'high',
+    title: 'Duplicate', openedAt: new Date(time) })).rejects.toMatchObject({ code: 11000 })
+  expect(await Incident.countDocuments({ serviceId: id })).toBe(1)
+})
