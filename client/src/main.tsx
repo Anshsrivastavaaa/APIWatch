@@ -7,6 +7,8 @@ import { Retry } from './components/Feedback'
 import { Auth } from './pages/Auth'
 import { Services } from './pages/Services'
 import { Detail } from './pages/Detail'
+import { Incidents } from './pages/Incidents'
+import { IncidentPage } from './pages/IncidentPage'
 import './style.css'
 
 function Brand() {
@@ -30,6 +32,7 @@ function App() {
     <header><nav>
       <Link to="/services" aria-label="Pulse services"><Brand /></Link>
       <Link to="/services" className="nav-link">Services</Link>
+      <Link to="/incidents" className="nav-link">Incidents</Link>
       <span className="ml-auto truncate text-sm max-sm:hidden">{user.data.email}</span>
       <button className="secondary max-sm:ml-auto" disabled={logout.isPending}
         onClick={() => logout.mutate()}><LogOut size={16} />Sign out</button>
@@ -39,6 +42,8 @@ function App() {
       <Routes>
         <Route path="/services" element={<Services />} />
         <Route path="/services/:id" element={<Detail />} />
+        <Route path="/incidents" element={<Incidents />} />
+        <Route path="/incidents/:id" element={<IncidentPage />} />
         <Route path="*" element={<Navigate replace to="/services" />} />
       </Routes>
     </main>
