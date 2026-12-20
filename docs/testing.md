@@ -54,6 +54,12 @@ The evidence below refers to the [foundation](../server/tests/foundation.test.ts
 | U03 | Private workflow works at both widths | Create, edit, pause, run, note, resolve, search, filter and archive passed. Focus returned after Escape. Validation and disabled actions worked. | Dashboard smoke at 390 and 1440 px | PASS |
 | U04 | Hide foreign, archived and unpublished content | The preview retained the earlier approved update. Archiving excluded the service. Removing the final service produced 404. Account switching and Back did not reveal the previous owner. | Dashboard A02, A14/U04, archive test and browser suite | PASS |
 
+### Replaying the evidence
+
+The primary smoke test compared all nine browser responses with MongoDB by check ID, run ID, time, trigger, status, pass flag, reason and observed type. In order, the results were a pass, four WRONG_TYPE failures, a pass, HTTP_STATUS, TIMEOUT and a final pass. The same status code of 200 passed for an array and failed for null.
+
+The separate [README walkthrough](../README.md#reproduce-an-incident) used the normal 60-second scheduler. It started with a scheduled pass and made five manual checks. [The dashboard](screenshots/dashboard.png) displayed 33.3% (2/6). The anonymous page showed Monitoring after recovery and Operational after owner confirmation. Unpublishing returned 404. The test then archived the service and signed out. All visible notes are synthetic. No production accounts or outside targets were used.
+
 ## Foundation verification
 
 Run on 20 December 2026, India time. Baseline `694b6f2a8237e50d0cd8ff23593e3b196a72be4f` was one commit ahead of origin/main. Untracked work included both workspace manifests and TypeScript settings, the root package and lockfile, ESLint, the database script, server configuration, models, access middleware and auth routes. There were no staged changes.
