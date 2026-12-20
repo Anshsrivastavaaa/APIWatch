@@ -29,7 +29,7 @@ function missing() {
 }
 
 async function parentId(id: string, ownerId: string) {
-  const ids = await Service.distinct('_id', { ownerId })
+  const ids = await Service.find({ ownerId }).distinct('_id')
   const row = await Incident.findOne({ _id: id, serviceId: { $in: ids } }).select('serviceId')
   if (!row) throw missing()
   return String(row.serviceId)
