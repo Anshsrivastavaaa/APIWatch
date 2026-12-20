@@ -17,7 +17,7 @@ const service = new Schema({
     type: { type: String, required: true },
   }, { _id: false }), default: null },
   enabled: { type: Boolean, default: true },
-  health: { type: String, default: 'unknown' },
+  health: { type: String, enum: ['unknown', 'healthy', 'degraded', 'down'], default: 'unknown' },
   failureStreak: { type: Number, default: 0 },
   lastCheckedAt: { type: Date, default: null },
   nextCheckAt: { type: Date, default: Date.now },
@@ -51,7 +51,8 @@ export function serviceView(s: InstanceType<typeof Service>) {
     expectedStatus: s.expectedStatus, rule: s.toObject().rule ?? null,
     enabled: s.enabled, health: s.health, failureStreak: s.failureStreak,
     lastCheckedAt: s.lastCheckedAt, lastLatencyMs: s.lastLatencyMs,
-    nextCheckAt: s.nextCheckAt, configSince: s.configSince }
+    nextCheckAt: s.nextCheckAt, configSince: s.configSince,
+    published: s.published, publicLabel: s.publicLabel }
 }
 
 export function checkView(c: InstanceType<typeof Check>) {
