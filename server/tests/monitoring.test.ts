@@ -1,0 +1,128 @@
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import mongoose from 'mongoose'
+import request from 'supertest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { createApp } from '../src/app.js'
+import { connectDatabase } from '../src/config/database.js'
+import { loadConfig, testUri } from '../src/config/env.js'
+import { fixture, type DemoMode } from '../src/demo/fixture.js'
+import { Check, Service, User } from '../src/models/index.js'
+import { Incident } from '../src/models/incident.js'
+import { createControl } from '../src/monitoring/control.js'
+import { createRunner } from '../src/monitoring/runCheck.js'
+
+const config = { ...loadConfig(), DEMO_MODE: true, APP_ORIGIN: 'http://127.0.0.1:5173',
+  CHECK_INTERVAL_MS: 10000, CHECK_TIMEOUT_MS: 350, SESSION_SECRET: randomUUID(), TRUSTED_TARGET_URL: undefined }
+const headers = { Origin: config.APP_ORIGIN, 'X-Pulse': '1' }
+const demo = { name: 'Courses API', targetId: 'demo-courses', rule: { field: 'courses', type: 'array' } }
+let time = Date.now()
+const control = createControl(config, () => time)
+const server = fixture(control.modes, config.CHECK_TIMEOUT_MS)
+const runCheck = createRunner(control)
+const hits: string[] = []
+server.on('request', req => hits.push(req.url!))
+let app: Awaited<ReturnType<typeof createApp>>
+let agent: ReturnType<typeof request.agent>
+let owner: string
+let id: string
+let path: string
+const owners: string[] = []
+
+async function account() {
+  const agent = request.agent(app)
+  const { body } = await agent.post('/api/auth/register').set(headers)
+    .send({ email: randomUUID() + '@example.test', password: randomUUID() }).expect(201)
+  owners.push(body.data.id)
+  return { agent, owner: body.data.id }
+}
+async function add() {
+  const result = await agent.post('/api/services').set(headers).send(demo).expect(201)
+  return result.body.data.id as string
+}
+async function mode(mode: DemoMode) {
+  const result = await agent.patch(path + '/demo').set(headers).send({ mode }).expect(200)
+  expect(result.body.data.mode).toBe(mode)
+}
+const run = () => agent.post(path + '/checks').set(headers).send({})
+const edit = (change: object) => agent.patch(path).set(headers).send(change)
+const history = (query = '') => agent.get(path + '/checks' + query).expect(200)
+async function observe(value: DemoMode) {
+  time += 100
+  await mode(value)
+  return (await run().expect(201)).body.data
+}
+
+beforeAll(async () => {
+  await connectDatabase(testUri(config, 'monitoring'))
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  config.DEMO_PORT = (server.address() as AddressInfo).port
+})
+
+beforeEach(async () => {
+  time = Date.now()
+  hits.length = 0
+  app = await createApp(config, control)
+  const user = await account()
+  agent = user.agent
+  owner = user.owner
+  id = await add()
+  path = '/api/services/' + id
+})
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  const ids = await Service.find({ ownerId: { $in: owners } }).distinct('_id')
+  await Incident.deleteMany({ serviceId: { $in: ids } })
+  await Check.deleteMany({ serviceId: { $in: ids } })
+  await Service.deleteMany({ _id: { $in: ids } })
+  await User.deleteMany({ _id: { $in: owners } })
+  owners.length = 0
+  control.modes.clear()
+  control.retryAfter.clear()
+})
+afterAll(async () => {
+  server.close()
+  server.closeAllConnections()
+  await mongoose.disconnect()
+})
+
+it('A03 and A04 isolate demo modes, require approved targets and record explicit null', async () => {
+  const other = await add()
+  await edit({ targetId: 'https://example.test' }).expect(400)
+  await edit({ rule: { field: 'x.y', type: 'boolean' } }).expect(400)
+  await edit({ published: true }).expect(400)
+  await edit({}).expect(400)
+  await agent.patch(path + '/demo').set(headers).send({ mode: 'fake' }).expect(400)
+  await mode('wrong_type')
+  expect(hits).toEqual([])
+  expect((await history()).body.data).toEqual([])
+  const { check } = (await run().expect(201)).body.data
+  expect(check).toMatchObject({ httpStatus: 200, reason: 'WRONG_TYPE', observedType: 'null', passed: false })
+  const good = await runCheck(other, { kind: 'manual', ownerId: owner })
+  expect(good?.check).toMatchObject({ passed: true, observedType: 'array' })
+  expect((await observe('healthy')).service.failureStreak).toBe(0)
+  const noDemo = await createApp({ ...config, DEMO_MODE: false })
+  const otherApp = request.agent(noDemo)
+  await otherApp.post('/api/auth/register').set(headers)
+    .send({ email: randomUUID() + '@example.test', password: randomUUID() }).expect(201)
+    .then(result => owners.push(result.body.data.id))
+  await otherApp.patch(path + '/demo').set(headers).send({ mode: 'healthy' }).expect(404)
+})
+
+it('A05 stores one result for each HTTP, timeout and connection failure then recovers', async () => {
+  expect((await observe('unavailable')).check).toMatchObject({ httpStatus: 503, reason: 'HTTP_STATUS' })
+  expect((await observe('slow')).check).toMatchObject({ httpStatus: null, reason: 'TIMEOUT' })
+  const closed = fixture()
+  closed.listen(0, '127.0.0.1')
+  await once(closed, 'listening')
+  const port = (closed.address() as AddressInfo).port
+  await new Promise<void>(resolve => closed.close(() => resolve()))
+  const offline = createRunner(createControl({ ...config, DEMO_PORT: port }, () => ++time))
+  expect((await offline(id, { kind: 'manual', ownerId: owner }))?.check.reason).toBe('NETWORK')
+  expect((await observe('healthy')).service).toMatchObject({ health: 'healthy', failureStreak: 0 })
+  expect((await history()).body.data.map((c: { reason: string }) => c.reason)).toEqual(
+    [null, 'NETWORK', 'TIMEOUT', 'HTTP_STATUS'])
+})
