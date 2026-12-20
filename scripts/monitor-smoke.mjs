@@ -4,26 +4,31 @@ export async function checkIncidentScreens(page, url) {
   const button = name => page.getByRole('button', { name, exact: true })
   const mode = value => page.getByLabel('Demo response').selectOption(value)
   const serviceLink = page.getByRole('link', { name: 'Courses API', exact: true })
-  async function probe() {
+  async function probe(httpStatus, reason) {
     const response = page.waitForResponse(r => r.url().endsWith('/checks') && r.request().method() === 'POST')
     await button('Run now').click()
     const result = await response
     assert.equal(result.status(), 201)
-    return (await result.json()).data
+    const data = (await result.json()).data
+    const { check } = data
+    assert.equal(check.httpStatus, httpStatus)
+    assert.equal(check.reason, reason)
+    assert.equal(check.passed, reason === null)
+    await page.getByRole('article').first().getByText(check.id, { exact: true }).waitFor()
+    return data
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   await mode('wrong_type')
-  const first = await probe()
-  assert.equal(first.check.httpStatus, 200)
-  assert.equal(first.check.reason, 'WRONG_TYPE')
+  const wrong = () => probe(200, 'WRONG_TYPE')
+  assert.equal((await wrong()).incident, null)
   await page.locator('.latest').getByText('Expected courses to be an array, received null').waitFor()
-  await probe()
-  const third = await probe()
+  assert.equal((await wrong()).incident, null)
+  const third = await wrong()
   assert.equal(third.incident.status, 'investigating')
   await page.getByRole('link', { name: /failed three checks/ }).waitFor()
   await page.screenshot({ path: 'test-results/failed.png', fullPage: true })
   await mode('healthy')
-  const recovered = await probe()
+  const recovered = await probe(200, null)
   assert.equal(recovered.incident.id, third.incident.id)
   assert.equal(recovered.incident.status, 'monitoring')
   await page.getByRole('link', { name: /failed three checks/ }).click()
