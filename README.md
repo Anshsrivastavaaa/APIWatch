@@ -90,7 +90,7 @@ Open the link from **View status page** in a signed-out window. Anyone who can r
 |---|---|
 | ![Two of six checks passed. The latest check is healthy and one incident is in Monitoring.](docs/screenshots/dashboard.png) | ![Course catalog shows Monitoring with one approved recovery update.](docs/screenshots/public.png) |
 
-The dashboard shows **33.3%** because two of six checks passed. Compare the [owner’s recovery view](docs/screenshots/recovery.png) with the [resolved timeline](docs/screenshots/resolved.png). The owner sees both notes. Only the approved update appears on the visitor page. The [developer walkthrough](docs/testing.md#developer-walkthrough) describes a different session.
+The dashboard shows **33.3%** because two of six checks passed. Compare the [owner’s recovery view](docs/screenshots/recovery.png) with the [resolved timeline](docs/screenshots/resolved.png). The owner sees both notes. Only the approved update appears on the visitor page. I recorded [my walkthrough](docs/testing.md#developer-walkthrough) in a separate session.
 
 ## Architecture
 
@@ -147,7 +147,11 @@ Private requests use the owner’s session. Mutations require JSON, the configur
 
 ## Development with Code0
 
-Ansh Srivastava reports using Codex through Code0 for one implementation request, then checking three behaviors in the browser. The [Code0 record](docs/code0-usage.md) connects response validation, repeated failures and owner-confirmed recovery to the source and tests. The [walkthrough](docs/testing.md#developer-walkthrough) records the developer’s observations separately from the automated runs.
+I gave Code0 my implementation plan in one request and used Codex through Code0 to build Pulse. Code0 helped me implement JSON validation, track consecutive failures and keep recovery separate from owner confirmation.
+
+I then checked all three behaviors myself in the browser. I saw why two HTTP 200 responses failed for different reasons, confirmed that four consecutive failures left one open incident, and verified that a passing check left the final decision to me.
+
+[How I used Code0](docs/code0-usage.md) explains each activity and its outcome. [My walkthrough](docs/testing.md#developer-walkthrough) lists the check times and incident transitions.
 
 ## Verify
 

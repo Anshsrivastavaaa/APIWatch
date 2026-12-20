@@ -4,24 +4,24 @@
 
 ## Developer walkthrough
 
-Ansh Srivastava reported the following browser observations on 20 December 2026. Both monitors used `demo-courses`. Times are from the application’s local clock. The [README captures](../README.md#demo-captures) and automated tests come from separate sessions.
+On 20 December 2026, I independently tested the three behaviors described in [How I used Code0](code0-usage.md) in the browser. I used `demo-courses` for both monitors and recorded the times shown in the app. The [README captures](../README.md#demo-captures) and automated tests come from separate sessions.
 
 | Time | Monitor | Observation |
 |---|---|---|
-| 20:25:21 and 20:25:54 | LLM API | A scheduled check and a manual check each returned HTTP 200. Both failed because the expected `LLM` field was absent. The service was Degraded with no open incident. |
+| 20:25:21 and 20:25:54 | LLM API | I set the rule to expect an array named `LLM`. The scheduled and manual checks both returned HTTP 200 and failed with `MISSING_FIELD`. The service was Degraded with no open incident. |
 | 20:29:18 | Courses API | A scheduled check passed with `courses` as an array. |
-| 20:29:40–20:29:42 | Courses API | Three manual checks returned HTTP 200 with `courses` set to null. Failure three opened a high-severity incident for `WRONG_TYPE` at 20:29:42. |
-| 20:29:43 | Courses API | A fourth manual check failed. The service was Down with one Investigating incident and one pass in five checks (20%). |
-| 20:30:43 | Courses API | A passing check moved the incident to Monitoring. |
-| 20:31:26 | Courses API | The owner confirmed resolution. The service showed Healthy and the incident showed Resolved. |
+| 20:29:40–20:29:42 | Courses API | I selected **Wrong type** and ran three checks. All returned HTTP 200 with `courses` set to null. The third opened a high-severity incident for `WRONG_TYPE` at 20:29:42. |
+| 20:29:43 | Courses API | After the fourth failure, I saw that Courses API was Down. One incident was still in Investigating, and the pass rate was 20% (one pass in five checks). |
+| 20:30:43 | Courses API | I saw the service return to Healthy. The timeline showed the system moving the incident to Monitoring. |
+| 20:31:26 | Courses API | I confirmed resolution and checked that the timeline credited the owner. The service stayed Healthy and the incident showed Resolved. |
 
-The reported timestamps put recovery 61 seconds after detection and confirmation another 43 seconds later. That gives **1 minute 44 seconds** from opening to closure. The [duration display](../client/src/components/Feedback.tsx) shows whole minutes for this range (`1m`). The [screenshot timeline](screenshots/resolved.png) shows a different, ten-second incident.
+From those timestamps, I calculated 61 seconds from detection to recovery and another 43 seconds until I confirmed resolution. That gives **1 minute 44 seconds** from opening to closure. The [duration display](../client/src/components/Feedback.tsx) shows whole minutes for this range (`1m`). The [screenshot timeline](screenshots/resolved.png) shows a different, ten-second incident.
 
 ## Release verification
 
 ### Review on 21 December 2026
 
-The local review used the installed dependencies. Both browser suites stopped during app startup in the restricted shell, before any browser assertions ran. The developer supplied terminal output from separate successful runs of both suites.
+The local review used the installed dependencies. In the restricted shell, both browser suites stopped during app startup before any browser assertions ran. I ran both suites separately in my terminal and recorded the successful results below.
 
 | Check | Result | Evidence |
 |---|---|---|
@@ -30,14 +30,14 @@ The local review used the installed dependencies. Both browser suites stopped du
 | Production builds | Both workspaces passed | The client used [Vite’s runner loader](#windows-build-verification). The server used its regular TypeScript build. |
 | MongoDB | Passed | `npm.cmd run db:check` verified a writable primary and committed a transaction in each of the two isolated review databases. |
 | Vitest | 50 tests passed in five files | `npm.cmd test` completed against the local replica set. |
-| Monitoring | Passed in the developer’s run | All nine manual results matched MongoDB. Two scheduled checks completed with Chrome closed. |
-| Dashboard | Passed in the developer’s run | `npm.cmd run smoke:dashboard` passed at 1440 px and 390 px. |
+| Monitoring | Passed in my terminal | All nine manual results matched MongoDB. Two scheduled checks completed with Chrome closed. |
+| Dashboard | Passed in my terminal | `npm.cmd run smoke:dashboard` passed at 1440 px and 390 px. |
 
-**Monitoring.** In the developer’s `npm.cmd run smoke` output, the first check survived refresh, Node restart and a new sign-in. A second browser session could not read or run the service. The nine manual results followed the [expected order](#browser-and-database-comparison), including four consecutive `WRONG_TYPE` failures.
+**Monitoring.** When I ran `npm.cmd run smoke`, the first check survived a refresh, a Node restart and a new sign-in. A second browser session could not read or run the service. The nine manual results followed the [expected order](#browser-and-database-comparison), including four consecutive `WRONG_TYPE` failures.
 
 With Chrome closed, scheduled checks completed at 18:43:34.649 and 18:43:44.707 UTC on 20 December (10.058 seconds apart). Reopening Chrome showed the second check’s MongoDB ID. The service was then archived.
 
-**Dashboard.** At both widths the browser verified owner actions, keyboard focus, a gap in the latency chart after a timeout and a 66.7% pass rate (2/3). It also checked the visitor response for private data, the republication preview, the public API’s 404 after unpublishing and account isolation after switching users. The developer’s log confirms that `npm.cmd run db:down` stopped MongoDB.
+**Dashboard.** At both widths the browser verified owner actions, keyboard focus, a gap in the latency chart after a timeout and a 66.7% pass rate (2/3). It also checked the visitor response for private data, the republication preview, the public API’s 404 after unpublishing and account isolation after switching users. I ran `npm.cmd run db:down` and confirmed that MongoDB stopped.
 
 ### Windows build verification
 
