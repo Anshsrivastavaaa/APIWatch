@@ -60,6 +60,16 @@ The primary smoke test compared all nine browser responses with MongoDB by check
 
 The separate [README walkthrough](../README.md#reproduce-an-incident) used the normal 60-second scheduler. It started with a scheduled pass and made five manual checks. [The dashboard](screenshots/dashboard.png) displayed 33.3% (2/6). The anonymous page showed Monitoring after recovery and Operational after owner confirmation. Unpublishing returned 404. The test then archived the service and signed out. All visible notes are synthetic. No production accounts or outside targets were used.
 
+### Release review
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| Documentation | Setup, architecture, demo, limits and evidence are available locally | All local Markdown targets and anchors resolved. Five Chrome captures show the same disposable service with no account header, email, credentials or unrelated windows. | [README](../README.md), [screenshots](screenshots/) | PASS |
+| Repository | Review tracked files and reachable history for private artifacts | File inventory and a pattern scan of paths, commit messages and text blobs found no credentials, environment files containing secrets, local plans or database files. The only local-plan matches were ignore rules. The PNGs contained image data and no text metadata. | `git ls-files`, `git rev-list --objects --all`, `git check-ignore`, visual inspection | PASS |
+| Code0 | Three to five genuine exchanges with independent verification | A saved plan was available. No complete prompt, reply and personal test records were supplied. | [Activity log](code0-usage.md) | UNVERIFIED |
+| Personal review | Developer reproduces and explains the demo | The automated walkthrough passed. Independent personal evidence remains outstanding. | [Reproduction instructions](../README.md#reproduce-an-incident) | UNVERIFIED |
+| Public release | Reviewer can access the candidate and demo links signed out | The public main branch showed one commit and only LICENSE at review time. The release candidate remains local pending review. | Signed-out Chrome check on 20 December 2026 | UNVERIFIED |
+
 ## Foundation verification
 
 Run on 20 December 2026, India time. Baseline `694b6f2a8237e50d0cd8ff23593e3b196a72be4f` was one commit ahead of origin/main. Untracked work included both workspace manifests and TypeScript settings, the root package and lockfile, ESLint, the database script, server configuration, models, access middleware and auth routes. There were no staged changes.
