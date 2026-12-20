@@ -9,7 +9,7 @@ type ServiceDoc = InstanceType<typeof Service>
 type Status = typeof statuses[number]
 
 export function event(item: IncidentDoc, at: Date, kind: string, text: string,
-    details: { from?: string, to?: string, runId?: string } = {}) {
+    details: { from?: string, to?: string, runId?: string, visibility?: 'private' | 'public' } = {}) {
   item.timeline.push({ id: randomUUID(), at, kind, text, visibility: 'private',
     actor: details.runId ? 'system' : 'owner', ...details })
 }
