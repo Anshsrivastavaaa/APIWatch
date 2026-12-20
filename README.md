@@ -1,15 +1,41 @@
 # Pulse
 
-Pulse runs scheduled and manual HTTP checks against server-approved targets. Each account owns its services and private incident timelines. MongoDB retains checks for seven days. Incident records outlive the checks.
+A course catalog can return HTTP 200 and still break its clients. Pulse checks the status code and, optionally, the type of a top-level JSON field. With the demo rule, `{"courses":[]}` passes and `{"courses":null}` fails.
+
+Register locally, run a check, investigate an incident and confirm recovery. Each owner gets a private dashboard with check history, response times and incident timelines. Owners can share selected services on a read-only status page.
+
+[Run locally](#run-locally) · [Reproduce an incident](#reproduce-an-incident) · [Screenshots](#demo-captures) · [Test evidence](docs/testing.md#release-verification)
+
+![Dashboard with one healthy service and a recovered incident awaiting confirmation](docs/screenshots/dashboard.png)
+
+## How a check works
+
+```mermaid
+flowchart LR
+  UI[React and TanStack Query] -->|Run now| API[Express session and owner check]
+  API --> Runner[Per-service guard and runner]
+  Timer[Node scheduler] -->|Due services| Runner
+  Runner -->|GET| Target[Loopback fixture or configured HTTPS target]
+  Target -->|Status and bounded body| Rule[Validate response]
+  Rule -->|One transaction| DB[(MongoDB replica set)]
+  DB -->|Owner-scoped results| API
+  API --> UI
+  DB -->|Published services| Public[Public field selection]
+  Public --> Visitor[Signed-out status page]
+```
+
+The React and TypeScript client uses Vite, Tailwind and Recharts. Express stores sessions in MongoDB and derives the owner from the session. Private service queries include that owner. An incident must belong to one of the owner's services. The [public route](server/src/public/status.ts) builds a separate response with only visitor-facing fields.
+
+The [runner](server/src/monitoring/runCheck.ts) makes one HTTP request before starting the Mongoose transaction. A retry can repeat the database writes without sending a second probe. If a write fails, MongoDB rolls back the check, service changes and incident event together. A database fault therefore cannot count as a failed observation.
 
 ## Run locally
 
-Use Node **22.19.0**, npm 10 and **MongoDB Community Server 8.0**. The default setup runs a native single-node replica set on loopback. A standalone MongoDB process cannot commit the check and service update together.
+Tested on Windows with **Node 22.19.0**, **npm 10.9.3**, **MongoDB Community Server 8.0.13** and **Chrome 159.0.8154.110**. Use the Node version in `.nvmrc` and the root lockfile. The local launcher creates a single-node replica set for transactions. MongoDB Server must be installed. Chrome is needed for the browser tests.
 
 - **Windows** — Install MongoDB Server 8.0. The launcher checks `C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe`, then PATH. For a custom installation, set `$env:MONGOD_BIN = 'C:\path\to\mongod.exe'` in PowerShell. Use `npm.cmd` in place of `npm` if the shell blocks PowerShell scripts.
 - **macOS or Linux** — Install the MongoDB server binary and make `mongod` available on PATH, or run `export MONGOD_BIN=/path/to/mongod`. Use a writable checkout.
 
-From the root on either platform, run
+In a fresh checkout, leave ports 27018, 4000, 4010 and 5173 free. Run these commands at the repository root. No account, API key or existing database is needed.
 
 ```sh
 npm ci
@@ -61,10 +87,14 @@ In **Courses API**, select a **Demo response**. Each selection controls future H
 | Unavailable | `unavailable` | HTTP 503 | HTTP_STATUS |
 | Slow | `slow` | Delayed beyond the deadline | TIMEOUT |
 
-1. Select **Wrong type**. Run checks until you have three consecutive failures, counting scheduled runs. The first two show Degraded. The third shows Down and opens a high-severity automatic incident. Continued failures keep that incident open.
-2. Switch to **Healthy** and run again. The service returns to Healthy and the incident stays active in Monitoring. Another failure returns the same incident to Investigating.
-3. After a fresh pass, follow the incident link, enter a reason and choose **Confirm resolution**. Monitoring must be enabled. A later outage gets a new incident.
-4. To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. Descriptions, transition reasons and private notes stay private.
+Keep the default 60-second interval. Count all completed checks on screen, including scheduled ones.
+
+1. Start with one healthy result. Select **Wrong type** and use **Run now** until three consecutive failures appear. Each returns HTTP 200. The first two show Degraded. The third shows Down and opens a high-severity automatic incident.
+2. Run a fourth failure. Open the same incident, enter a private investigation note and select **Add note**. The runner reuses the active automatic incident. A partial unique index also prevents a second active automatic incident for this service.
+3. Follow **Courses API**, switch to **Healthy** and run again. The service returns to Healthy while the incident moves to Monitoring. A failure before confirmation returns that same incident to Investigating.
+4. After a fresh pass, open the incident, enter a reason and choose **Confirm resolution**. Look for the closing time on the timeline. Monitoring must be enabled. A later outage gets a new incident.
+
+To record a separate issue, open **Incidents** and select **Report incident**. Manual incidents progress from Investigating to Identified to Monitoring to Resolved. From Identified or Monitoring you can return to Investigating with a reason. Incident changes leave measured health alone. Descriptions, transition reasons and private notes stay private.
 
 Mutations require JSON, the configured `Origin` and `X-Pulse: 1`. Send an empty object for logout and Run now. Login and registration share a 15-request limit per minute per IP. Run now allows 30 per minute per IP. A second in-flight check on the same service returns 409. The lock is local to the single server process.
 
@@ -93,6 +123,23 @@ The visitor sees Paused for disabled monitoring, Unknown for absent or stale obs
 | `POST /api/incidents/:id/updates` | Send `text` with optional `visibility` defaulting to `private`. Public visibility requires `confirmed: true` on a published service. |
 | `GET /api/public/status/:slug` | Anonymous, read-only and uncached. Unknown or empty pages return 404. |
 
+## Demo captures
+
+These screenshots follow one disposable Courses API service on the local 60-second schedule. One scheduled pass, four manual failures and a manual recovery give the dashboard its 2/6 pass rate.
+
+| [Failed HTTP 200](docs/screenshots/failed.png) | [Incident timeline after confirmation](docs/screenshots/resolved.png) |
+|---|---|
+| ![HTTP 200 with a null courses field opens one incident on failure three](docs/screenshots/failed.png) | ![One opening, a private demo note, recovery, an approved public update and one owner confirmation](docs/screenshots/resolved.png) |
+
+Compare the [owner’s recovery view](docs/screenshots/recovery.png) with the [signed-out status page](docs/screenshots/public.png). Only the approved update appears for visitors. The private note in the owner screenshot contains synthetic demo text.
+
+## Operating limits
+
+- Run a single scheduler process. The in-memory guard and four-probe limit apply to that process. Multiple workers would need a shared lease or atomic job claim, expiry for crashed workers and idempotent writes. The incident index alone cannot prevent duplicate HTTP requests.
+- Only server-configured targets can be checked. The demo runs on loopback. A remote viewer needs a separately hosted instance with its own origin, secrets and HTTPS setup.
+- The pass rate describes recent observations. It cannot measure the exact duration of an outage between checks. Checks expire after seven days. Incident timelines remain available after check expiry.
+- The Windows loopback setup is the verified path. Atlas, macOS, Linux, Edge and remote deployment have no recorded walkthrough here.
+
 ## Verify
 
 Run these from a second terminal with the replica set available.
@@ -110,4 +157,10 @@ Vitest runs once. The integration tests use isolated MongoDB databases, a contro
 
 Run the two smoke commands sequentially because they share ports. `npm run smoke:dashboard` uses disposable browser test accounts at 1440 and 390 pixels. It tests the private workflow, validation, chart gaps, anonymous field selection, publication previews, immediate 404 after unpublishing and account switching. It never publishes production data.
 
-See [test evidence](docs/testing.md) for the recorded runs and [the implementation trace](docs/code0-usage.md) for the code paths. UI controls adapted from shadcn/ui retain the [upstream license](client/src/components/ui/LICENSE.md).
+On 20 December 2026, the clean Windows run passed lint, both type checks, **50 tests in five files**, both production builds and both browser suites. See [the acceptance matrix](docs/testing.md#release-verification) for results, setup fixes and remaining gaps.
+
+## Development evidence
+
+A saved Code0 plan proposed comparing the browser result with MongoDB across reload and restart. The [browser test](scripts/smoke.mjs) now checks this directly. The original exchange and independent developer observations are missing, so the [activity log](docs/code0-usage.md) lists no completed Code0 activities. OpenAI Codex assisted with implementation and verification, including the cold-start fix, dependency updates, Chrome walkthrough and documentation.
+
+UI controls adapted from shadcn/ui retain the [upstream license](client/src/components/ui/LICENSE.md).

@@ -1,4 +1,76 @@
-# Foundation verification
+# Pulse test evidence
+
+## Release verification
+
+**Application checks passed. Submission is on HOLD.** All 16 acceptance cases and seven earlier F/U cases passed in automation. No features were deferred. The [Code0 activity record](code0-usage.md) lacks the three to five required exchanges and independent observations. The developer’s own walkthrough and explanation are still unverified. Earlier sections below are historical checkpoints.
+
+### Clean setup and fixes
+
+On 20 December 2026 the original tree matched `8bdda35`, without staged, unstaged or untracked work. The baseline ran in a separate local clone. Its 50 tests and both browser suites passed after a database startup retry. The corrected application and test scripts were then cloned from `68c31a51abe94cafe6fea67db7fc6c0ba664bdef` using `git clone --no-local`. Neither clone inherited a database directory or an environment file.
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| Setup | First startup works with MongoDB stopped | The baseline started a listener but timed out waiting for it. A failed implicit connection left the driver reporting `MongoTopologyClosedError` on retry. Explicitly connecting before each ping fixed the cold start. A second startup reused the same instance. | `56090b4`, [db.mjs](../scripts/db.mjs), two successful `npm run db:up` calls | PASS |
+| Install | Lockfile installs on Node 22.19.0 and npm 10.9.3 | The initial restricted shell could not read the Windows npm cache. With cache access, the baseline install reported three critical dependency findings through the old MongoDB driver. The new clone installed 424 packages and audited 433 with zero findings. ESLint 9.39.5 still emits a deprecation warning. | `npm ci`, `npm ls mongodb mongoose connect-mongo`, root lockfile | PASS |
+| Database | Fresh secret, isolated replica set and transaction support | The launcher created a new configuration and a writable MongoDB 8.0.13 rs0 under the clone. Both application and test transaction probes committed. The smoke and monitoring suites used separate test databases. | `npm run db:check`, [configuration tests](../server/tests/config.test.ts) | PASS |
+| Server | README commands start a working app | Vite served the UI at 127.0.0.1 on port 5173. The proxied health request returned HTTP 200 with `data.ready` true. | `npm run dev`, `GET /api/health` | PASS |
+| Root checks | All four root scripts exit 0 | Zero lint warnings, both workspaces typechecked, 50 tests passed in five files and both production builds completed. | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` | PASS |
+| Browser | Both full workflows exit 0 | Chrome 159.0.8154.110 passed the manual and scheduled workflow, desktop and phone walkthroughs, and signed-out checks. | `npm run smoke`, then `npm run smoke:dashboard` | PASS |
+
+The driver update aligns MongoDB 7.9.1, Mongoose 9.13.6 and connect-mongo 6.0.0 on one driver. The incident ownership and dashboard cleanup queries use typed service IDs. The original npm report linked the [SRV](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c), [timeout](https://github.com/advisories/GHSA-77w5-j825-v4qm) and [OIDC](https://github.com/advisories/GHSA-c5cf-gf4q-92vj) advisories. The audit result describes the installed dependency tree at the time of verification.
+
+### Acceptance matrix
+
+The evidence below refers to the [foundation](../server/tests/foundation.test.ts), [probe](../server/tests/probe.test.ts), [monitoring](../server/tests/monitoring.test.ts) and [dashboard](../server/tests/dashboard.test.ts) suites. Vitest runs serially. Supertest uses independent sessions. Time-sensitive cases advance an injected clock. Timers are off except for scheduler exercises. The browser scripts use actual HTTP and MongoDB, with the automatic timer disabled during deterministic checks.
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| A01 | Login succeeds, old cookies fail, hashes stay private | Logout and rotation invalidated the old cookies with 401. The new session worked. JSON contained only ID, email and status slug. | Foundation A01, browser sign-in | PASS |
+| A02 | No access to another owner's data | Owner B received 404 on service, run, edit, incident and sharing requests. Lists, counts and samples stayed empty. No extra probe ran. | A02 in all three integration suites | PASS |
+| A03 | Reject unknown or raw targets, unsafe rules, redirects and oversized bodies | Invalid requests returned 400 before GET. The redirect destination was untouched. 65,536 bytes passed and 65,537 returned BODY_LIMIT. | Foundation F01, monitoring A03, probe boundary tests | PASS |
+| A04 | Check status and optional JSON independently | Status-only 200, valid types and an empty array passed. Missing field, null, malformed JSON and text responses produced MISSING_FIELD, WRONG_TYPE, INVALID_JSON and CONTENT_TYPE respectively. | Probe cases, monitoring A04, [failed check](screenshots/failed.png) | PASS |
+| A05 | Store a single observation for each target error and allow recovery | 503, a stalled endpoint and a closed port gave HTTP_STATUS, TIMEOUT and NETWORK. A later healthy result passed. | Monitoring A05, nine-row browser comparison | PASS |
+| A06 | A pass resets the streak | The sequence produced 1, 2, 0, 1, 2 with zero incidents. | Monitoring A06 | PASS |
+| A07 | One incident opens on failure three | Third failure opened one high-severity incident. The fourth returned its ID. The database rejected a duplicate active automatic incident. | Monitoring A07 and unique index test, [browser sequence](../scripts/monitor-smoke.mjs) | PASS |
+| A08 | Recover, relapse, recover and confirm once | One ID survived two recoveries and one regression. A single closure succeeded. Premature, paused, stale and duplicate confirmations returned 409. | Monitoring A08, [recovery](screenshots/recovery.png) and [closure](screenshots/resolved.png) | PASS |
+| A09 | Manual and automatic incidents remain independent | Two manual issues stayed open during automatic recovery. Invalid jumps and edits to closed incidents failed. Empty reasons failed validation. | Monitoring A09, dashboard U02, manual browser forms | PASS |
+| A10 | Overlap makes one request and releases the guard | A scheduled slow GET saved one timeout. The competing manual run received 409 CHECK_IN_PROGRESS. A subsequent healthy run succeeded. | Both monitoring A10 cases, recorded fixture hit count | PASS |
+| A11 | Respect pauses, new configuration, restart and archive | Paused and archived services stayed idle. Resume was due immediately. A changed rule reset metrics. Restart kept history and a 90-second jump yielded one catch-up. | Monitoring A11, browser restart and archive | PASS |
+| A12 | Atomic rollback and safe retry | Service write failure after insertion and incident write failure after service save preserved two earlier checks, the original service and no incident. Retry succeeded after ten seconds. Transaction retry used one GET and one run ID. | Both monitoring A12 cases | PASS |
+| A13 | Empty state, 2/3 pass rate and read-time expiry | No checks became 66.7% with three samples. Advancing the clock removed all three from the metric while all three still existed in storage. | Dashboard A13, dashboard browser suite | PASS |
+| A14 | Expose only approved public content | Exact anonymous JSON and rendered page omitted private markers, email, IDs, target and internal title. A signed-out visitor saw one approved update. Unpublishing returned 404. | Dashboard A14/U04, [visitor view](screenshots/public.png) | PASS |
+| A15 | Browser closure leaves checks running | With Chrome closed, the scheduler stored checks at 08:01:41.039 and 08:01:51.087 UTC. Reopened history matched the second ID and MongoDB completion time. | [Smoke script](../scripts/smoke.mjs), scheduled phase | PASS |
+| A16 | A new checkout and account work on desktop and mobile | Fresh npm installation, cold start and readiness worked. Disposable accounts exercised 1440 and 390 px with no horizontal overflow or author credentials. | Clean setup above and [dashboard smoke](../scripts/dashboard-smoke.mjs) | PASS |
+
+### Earlier regressions
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| F01 | Invalid input makes no outbound request | Empty names, URLs, unapproved targets and nested rules failed before any fixture hit. | Foundation F01 | PASS |
+| F02 | Persist one safe observation through reload and restart | The first manual result at 08:01:26.100 UTC matched the row by ID and time, remained the sole check after restart and survived a new login. Session, unique and TTL indexes were present. | Both foundation F02 cases and smoke | PASS |
+| F03 | Failed inserts leave service and history intact | A duplicate run ID caused a 503. Both snapshots were unchanged. The next run returned 201. | Foundation F03 | PASS |
+| U01 | Weight pass rate by sample count and break missing responses in charts | 1/1 plus 1/3 yielded 50% across pages. A 102-row service contributed 100 samples. A real timeout split the SVG line into two paths. | Both dashboard U01 cases and browser chart assertion | PASS |
+| U02 | Respect open manual issues and freshness | A healthy service stayed Monitoring until manual closure. One millisecond beyond freshness gave Unknown. Pause took priority. | Dashboard U02 | PASS |
+| U03 | Private workflow works at both widths | Create, edit, pause, run, note, resolve, search, filter and archive passed. Focus returned after Escape. Validation and disabled actions worked. | Dashboard smoke at 390 and 1440 px | PASS |
+| U04 | Hide foreign, archived and unpublished content | The preview retained the earlier approved update. Archiving excluded the service. Removing the final service produced 404. Account switching and Back did not reveal the previous owner. | Dashboard A02, A14/U04, archive test and browser suite | PASS |
+
+### Replaying the evidence
+
+The primary smoke test compared all nine browser responses with MongoDB by check ID, run ID, time, trigger, status, pass flag, reason and observed type. In order, the results were a pass, four WRONG_TYPE failures, a pass, HTTP_STATUS, TIMEOUT and a final pass. The same status code of 200 passed for an array and failed for null.
+
+The separate [README walkthrough](../README.md#reproduce-an-incident) used the normal 60-second scheduler. It started with a scheduled pass and made five manual checks. [The dashboard](screenshots/dashboard.png) displayed 33.3% (2/6). The anonymous page showed Monitoring after recovery and Operational after owner confirmation. Unpublishing returned 404. The test then archived the service and signed out. All visible notes are synthetic. No production accounts or outside targets were used.
+
+### Release review
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| Documentation | Setup, architecture, demo, limits and evidence are available locally | All local Markdown targets and anchors resolved. Five Chrome captures show the same disposable service with no account header, email, credentials or unrelated windows. | [README](../README.md), [screenshots](screenshots/) | PASS |
+| Repository | Review tracked files and reachable history for private artifacts | File inventory and a pattern scan of paths, commit messages and text blobs found no credentials, environment files containing secrets, local plans or database files. The only local-plan matches were ignore rules. The PNGs contained image data and no text metadata. | `git ls-files`, `git rev-list --objects --all`, `git check-ignore`, visual inspection | PASS |
+| Code0 | Three to five genuine exchanges with independent verification | A saved plan was available. No complete prompt, reply and personal test records were supplied. | [Activity log](code0-usage.md) | UNVERIFIED |
+| Personal review | Developer reproduces and explains the demo | The automated walkthrough passed. Independent personal evidence remains outstanding. | [Reproduction instructions](../README.md#reproduce-an-incident) | UNVERIFIED |
+| Public release | Reviewer can access the candidate and demo links signed out | The public main branch showed one commit and only LICENSE at review time. The release candidate remains local pending review. | Signed-out Chrome check on 20 December 2026 | UNVERIFIED |
+
+## Foundation verification
 
 Run on 20 December 2026, India time. Baseline `694b6f2a8237e50d0cd8ff23593e3b196a72be4f` was one commit ahead of origin/main. Untracked work included both workspace manifests and TypeScript settings, the root package and lockfile, ESLint, the database script, server configuration, models, access middleware and auth routes. There were no staged changes.
 
