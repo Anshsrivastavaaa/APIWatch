@@ -1,28 +1,27 @@
-# Development assistance and verification
+# How Code0 was used to build Pulse
 
-**Code0 activities verified against an original exchange and a personal test record: 0.** The available material contains one saved foundation plan. The original prompt and reply pairs and the developer’s independent observations are unavailable. The three to five required activities remain unverified.
+[Project overview](../README.md) · [Reproduce an incident](../README.md#reproduce-an-incident) · [Verification record](testing.md)
 
-## Evidence from the saved plan
+Ansh Srivastava reports giving Code0 the Pulse implementation plan in one request, using Codex through Code0 to build the application, and checking the result in a browser on 20 December 2026. The three scenarios below describe that walkthrough. The original prompt and reply are unavailable, so the exact exchange and attribution of individual edits cannot be independently verified from the repository.
 
-The plan proposed a loopback MongoDB replica set, a browser check against a dedicated test database, and matching the response ID and time across refresh and restart. The implementation uses [the database launcher](../scripts/db.mjs), [the shared runner](../server/src/monitoring/runCheck.ts) and [the Chrome test](../scripts/smoke.mjs). In the clean run, the browser and MongoDB agreed on the first result, then all nine manual checks. These observations come from automation. They cannot establish the developer’s prediction or private conversation history.
+The earlier project record describes a saved foundation plan that called for comparing browser results with MongoDB across a refresh and a server restart. The [browser test](../scripts/smoke.mjs) implements that comparison. Its assertions and the source links below let a reader verify the behavior independently.
 
-## Other assistance
+## 1. Catch errors in an HTTP 200 response
 
-OpenAI Codex helped implement and test Pulse. During release verification it reproduced a cold start that left the driver connection closed, added an explicit reconnect, aligned the database packages and extended the browser checks. See commits `56090b4` and `68c31a5` and the [release verification](testing.md#release-verification). Vitest, Supertest, Playwright and a real MongoDB replica set supplied the automated evidence.
+**Developer observation.** A monitor named LLM API expected an array called `LLM` from `demo-courses`. The healthy demo returned `{"courses":[]}`. Both a scheduled check and a manual check failed because the expected field was missing. On Courses API, choosing **Wrong type** returned `{"courses":null}`. Both examples returned HTTP 200.
 
-## Implementation trace
+**How to verify.** The [demo server](../server/src/demo/fixture.ts) changes the response for each service. The [probe](../server/src/monitoring/probe.ts) checks the HTTP status first. With a JSON rule enabled, an absent field gives `MISSING_FIELD` and an explicit null where an array is expected gives `WRONG_TYPE`. The [probe tests](../server/tests/probe.test.ts) cover both outcomes.
 
-1. In `client/src/pages/Detail.tsx`, **Run now** calls the `run` mutation. `request` in `client/src/api/index.ts` sends JSON and the custom header. Vite forwards the same-origin request to Express.
-2. `createApp` in `server/src/app.ts` applies origin and Mongo-backed session middleware. `authenticated` obtains the owner from the session.
-3. In `server/src/routes/services.ts`, the checks POST validates the body and ID, applies the rate limit and calls `runCheck` with a manual trigger and the session owner.
-4. `createRunner` in `server/src/monitoring/runCheck.ts` supplies `runCheck`. It takes the shared guard before loading the owned service, checks eligibility, resolves the configured target and generates one run ID. The scheduler uses the same runner and guard.
-5. `probe` in `server/src/monitoring/probe.ts` makes the HTTP request outside the transaction. `validateResponse` checks the JSON field. The loopback listener lives in `server/src/demo/fixture.ts`.
-6. The transaction reads the service and active automatic incident, inserts the check, saves the service and calls `observeIncident` in `server/src/incidents/lifecycle.ts`. The API returns 201 only after commit. The UI updates the cached service and refreshes services, incidents and check history. The history GET reads the newest 100 unexpired checks for the current configuration.
+## 2. Turn repeated failures into one incident
 
-## Publication code path
+**Developer observation.** The [service history](../client/src/pages/Detail.tsx) showed a scheduled pass followed by four manual failures. The third failure opened a high-severity incident. After the fourth failure, Courses API was Down with one open incident and one pass in five checks (20%).
 
-1. `Sharing` in `client/src/components/Sharing.tsx` requests an authenticated preview and sends a public label plus explicit confirmation. The service PATCH validates that request under the owner's service guard.
-2. `PublicUpdate` uses a separate empty draft. The incident update endpoint checks ownership, publication, visibility and confirmation before storing a public owner note. System events and ordinary notes stay private.
-3. `publicRoutes` in `server/src/public/status.ts` runs before session middleware. It maps the slug to an owner and restricts the query to that owner's published, unarchived services. `statusRows` builds a new response from the public label, derived status, last check time and approved note text and times. It counts an unresolved manual incident when deciding whether a healthy service is Monitoring.
-4. `PublicStatus` in `client/src/pages/PublicStatus.tsx` is outside the private application shell. Its request omits credentials. React renders the updates as text. The public API returns 404 if there are no visible rows.
-5. The A14 test in `server/tests/dashboard.test.ts` checks the entire response shape. `scripts/dashboard-smoke.mjs` checks both JSON and rendered text for private markers, then verifies unpublishing and the owner's republication preview.
+**How to verify.** The [runner](../server/src/monitoring/runCheck.ts) updates the failure streak and applies the [incident rules](../server/src/incidents/lifecycle.ts) in one transaction. The [browser sequence](../scripts/monitor-smoke.mjs) compares the incident IDs returned on failures three and four. The [monitoring tests](../server/tests/monitoring.test.ts) also try to insert a second active automatic incident and check that MongoDB rejects it.
+
+## 3. Separate recovery from closure
+
+**Developer observation.** A passing check moved the incident from Investigating to Monitoring at 20:30:43. At 20:31:26, the timeline recorded the owner’s confirmation. The service was Healthy and the incident was Resolved.
+
+**How to verify.** The [incident page](../client/src/pages/IncidentPage.tsx) distinguishes system events from owner actions. To confirm resolution, the owner must give a reason while monitoring is enabled and the latest check is still healthy and fresh. A failure before confirmation returns the same incident to Investigating. Cases A07 and A08 in the [acceptance matrix](testing.md#acceptance-matrix) cover that sequence.
+
+See the [developer walkthrough](testing.md#developer-walkthrough) for the reported times and the [direct API replay](testing.md#direct-api-replay) for a separate account of persistence and incident identity.
