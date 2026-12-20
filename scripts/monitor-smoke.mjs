@@ -16,7 +16,7 @@ export async function checkIncidentScreens(page, url) {
   const first = await probe()
   assert.equal(first.check.httpStatus, 200)
   assert.equal(first.check.reason, 'WRONG_TYPE')
-  await page.getByText('Expected courses to be an array, received null').waitFor()
+  await page.locator('.latest').getByText('Expected courses to be an array, received null').waitFor()
   await probe()
   const third = await probe()
   assert.equal(third.incident.status, 'investigating')
