@@ -442,3 +442,21 @@ it('A12 retries a transient transaction with a single observation and run ID', a
   expect(inserted.mock.calls.map(([row]) => row.runId)).toEqual([result.check.runId, result.check.runId])
   expect(await Check.countDocuments({ serviceId: id })).toBe(1)
 })
+
+it('limits pass rate to 100 current samples across pages and keeps incidents after check expiry', async () => {
+  const record = await manual()
+  const expiry = new Date(time + 604800000)
+  await Check.insertMany(Array.from({ length: 101 }, (_, i) => ({
+    serviceId: id, runId: randomUUID(), checkedAt: new Date(time + i), trigger: 'manual',
+    passed: i % 2 === 0, latencyMs: 10, expiresAt: expiry,
+  })))
+  time += 101
+  const first = await history('?page=1&limit=5')
+  const last = await history('?page=20&limit=5')
+  expect(first.body.meta.metrics).toEqual({ samples: 100, passed: 50, passRate: 0.5 })
+  expect(last.body.meta.metrics).toEqual(first.body.meta.metrics)
+  expect((await history('?page=21&limit=5')).body.data).toHaveLength(0)
+  time = expiry.getTime()
+  expect((await history()).body.meta.total).toBe(0)
+  expect((await detail(record.id)).timeline).toHaveLength(1)
+})
