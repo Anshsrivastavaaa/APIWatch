@@ -13,7 +13,8 @@ export function Retry({ query }: { query: { error: Error | null, refetch: () => 
 }
 
 export function Badge({ state }: { state: string }) {
-  const Icon = state === 'unknown' ? CircleDashed : ['passed', 'healthy'].includes(state) ? CheckCircle2 : CircleAlert
+  const Icon = ['unknown', 'paused'].includes(state) ? CircleDashed
+    : ['passed', 'healthy', 'resolved'].includes(state) ? CheckCircle2 : CircleAlert
   return <span className={'badge ' + state}><Icon size={15} />{state}</span>
 }
 
