@@ -133,6 +133,13 @@ These screenshots follow one disposable Courses API service on the local 60-seco
 
 Compare the [owner’s recovery view](docs/screenshots/recovery.png) with the [signed-out status page](docs/screenshots/public.png). Only the approved update appears for visitors. The private note in the owner screenshot contains synthetic demo text.
 
+## Operating limits
+
+- Run a single scheduler process. The in-memory guard and four-probe limit apply to that process. Multiple workers would need a shared lease or atomic job claim, expiry for crashed workers and idempotent writes. The incident index alone cannot prevent duplicate HTTP requests.
+- Only server-configured targets can be checked. The demo runs on loopback. A remote viewer needs a separately hosted instance with its own origin, secrets and HTTPS setup.
+- The pass rate describes recent observations. It cannot measure the exact duration of an outage between checks. Checks expire after seven days. Incident timelines remain available after check expiry.
+- The Windows loopback setup is the verified path. Atlas, macOS, Linux, Edge and remote deployment have no recorded walkthrough here.
+
 ## Verify
 
 Run these from a second terminal with the replica set available.
