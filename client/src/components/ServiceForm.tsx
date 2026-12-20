@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { FlaskConical } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { client, request, type Service, type Target } from '../api'
+import { request, type Service, type Target } from '../api'
 import { FieldError, Retry } from './Feedback'
 
 export function ServiceForm({ close, service }: { close: () => void, service?: Service }) {
@@ -17,12 +17,8 @@ export function ServiceForm({ close, service }: { close: () => void, service?: S
       rule: validate ? { field: data.get('field'), type: data.get('type') } : null,
     }, service ? 'PATCH' : 'POST'),
     onSuccess: ({ data }) => {
-      void client.invalidateQueries({ queryKey: ['services'] })
-      if (service) {
-        client.setQueryData(['service', data.id], { data })
-        void client.invalidateQueries({ queryKey: ['checks', data.id] })
-        close()
-      } else navigate('/services/' + data.id)
+      if (service) close()
+      else navigate('/services/' + data.id)
     },
   })
   if (targets.isPending) return <p role="status">Loading targets…</p>
@@ -31,9 +27,8 @@ export function ServiceForm({ close, service }: { close: () => void, service?: S
     <p>No targets are configured. Enable demo mode to use Courses API.</p>
     <button className="secondary" onClick={close}>Cancel</button>
   </div>
-  return <section className="panel form-panel">
+  return <>
     <div className="row">
-      <h2>{service ? 'Edit service' : 'Add service'}</h2>
       {!service && targets.data.data.some(t => t.id === 'demo-courses') &&
       <button type="button" className="secondary" disabled={create.isPending} onClick={() => {
         setName('Courses API')
@@ -71,5 +66,5 @@ export function ServiceForm({ close, service }: { close: () => void, service?: S
         <button disabled={create.isPending}>{create.isPending ? 'Saving…' : service ? 'Save changes' : 'Create service'}</button>
       </div>
     </form>
-  </section>
+  </>
 }
