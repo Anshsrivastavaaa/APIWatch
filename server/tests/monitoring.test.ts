@@ -431,3 +431,14 @@ it('A10 locks owner transitions and updates while a slow scheduled check is in f
   expect((await detail(incident.id)).timeline).toHaveLength(1)
   await move(incident.id, 'identified').expect(200)
 })
+
+it('A12 retries a transient transaction with a single observation and run ID', async () => {
+  const transient = new mongoose.mongo.MongoServerError({ message: 'Write conflict', code: 112 })
+  transient.addErrorLabel('TransientTransactionError')
+  const inserted = vi.spyOn(Check.collection, 'insertOne')
+  vi.spyOn(Service.collection, 'updateOne').mockRejectedValueOnce(transient)
+  const result = await observe('healthy')
+  expect(hits).toHaveLength(1)
+  expect(inserted.mock.calls.map(([row]) => row.runId)).toEqual([result.check.runId, result.check.runId])
+  expect(await Check.countDocuments({ serviceId: id })).toBe(1)
+})
