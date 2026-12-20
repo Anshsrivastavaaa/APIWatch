@@ -157,4 +157,10 @@ Vitest runs once. The integration tests use isolated MongoDB databases, a contro
 
 Run the two smoke commands sequentially because they share ports. `npm run smoke:dashboard` uses disposable browser test accounts at 1440 and 390 pixels. It tests the private workflow, validation, chart gaps, anonymous field selection, publication previews, immediate 404 after unpublishing and account switching. It never publishes production data.
 
-See [test evidence](docs/testing.md) for the recorded runs and [the implementation trace](docs/code0-usage.md) for the code paths. UI controls adapted from shadcn/ui retain the [upstream license](client/src/components/ui/LICENSE.md).
+On 20 December 2026, the clean Windows run passed lint, both type checks, **50 tests in five files**, both production builds and both browser suites. See [the acceptance matrix](docs/testing.md#release-verification) for results, setup fixes and remaining gaps.
+
+## Development evidence
+
+A saved Code0 plan proposed comparing the browser result with MongoDB across reload and restart. The [browser test](scripts/smoke.mjs) now checks this directly. The original exchange and independent developer observations are missing, so the [activity log](docs/code0-usage.md) lists no completed Code0 activities. OpenAI Codex assisted with implementation and verification, including the cold-start fix, dependency updates, Chrome walkthrough and documentation.
+
+UI controls adapted from shadcn/ui retain the [upstream license](client/src/components/ui/LICENSE.md).
