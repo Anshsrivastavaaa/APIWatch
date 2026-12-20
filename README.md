@@ -4,6 +4,10 @@ A course catalog can return HTTP 200 and still break its clients. Pulse checks t
 
 Register locally, run a check, investigate an incident and confirm recovery. Each owner gets a private dashboard with check history, response times and incident timelines. Owners can share selected services on a read-only status page.
 
+[Run locally](#run-locally) · [Reproduce an incident](#reproduce-an-incident) · [Screenshots](#demo-captures) · [Test evidence](docs/testing.md#release-verification)
+
+![Dashboard with one healthy service and a recovered incident awaiting confirmation](docs/screenshots/dashboard.png)
+
 ## How a check works
 
 ```mermaid
@@ -118,6 +122,16 @@ The visitor sees Paused for disabled monitoring, Unknown for absent or stale obs
 | `PATCH /api/services/:id` | Send `{"published":true,"publicLabel":"Catalog","confirmed":true}` to publish or `{"published":false}` to unpublish |
 | `POST /api/incidents/:id/updates` | Send `text` with optional `visibility` defaulting to `private`. Public visibility requires `confirmed: true` on a published service. |
 | `GET /api/public/status/:slug` | Anonymous, read-only and uncached. Unknown or empty pages return 404. |
+
+## Demo captures
+
+These screenshots follow one disposable Courses API service on the local 60-second schedule. One scheduled pass, four manual failures and a manual recovery give the dashboard its 2/6 pass rate.
+
+| [Failed HTTP 200](docs/screenshots/failed.png) | [Incident timeline after confirmation](docs/screenshots/resolved.png) |
+|---|---|
+| ![HTTP 200 with a null courses field opens one incident on failure three](docs/screenshots/failed.png) | ![One opening, a private demo note, recovery, an approved public update and one owner confirmation](docs/screenshots/resolved.png) |
+
+Compare the [owner’s recovery view](docs/screenshots/recovery.png) with the [signed-out status page](docs/screenshots/public.png). Only the approved update appears for visitors. The private note in the owner screenshot contains synthetic demo text.
 
 ## Verify
 
