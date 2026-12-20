@@ -26,12 +26,12 @@ The [runner](server/src/monitoring/runCheck.ts) makes one HTTP request before st
 
 ## Run locally
 
-Use Node **22.19.0**, npm 10 and **MongoDB Community Server 8.0**. The default setup runs a native single-node replica set on loopback. A standalone MongoDB process cannot commit the check and service update together.
+Tested on Windows with **Node 22.19.0**, **npm 10.9.3**, **MongoDB Community Server 8.0.13** and **Chrome 159.0.8154.110**. Use the Node version in `.nvmrc` and the root lockfile. The local launcher creates a single-node replica set for transactions. MongoDB Server must be installed. Chrome is needed for the browser tests.
 
 - **Windows** — Install MongoDB Server 8.0. The launcher checks `C:\Program Files\MongoDB\Server\8.0\bin\mongod.exe`, then PATH. For a custom installation, set `$env:MONGOD_BIN = 'C:\path\to\mongod.exe'` in PowerShell. Use `npm.cmd` in place of `npm` if the shell blocks PowerShell scripts.
 - **macOS or Linux** — Install the MongoDB server binary and make `mongod` available on PATH, or run `export MONGOD_BIN=/path/to/mongod`. Use a writable checkout.
 
-From the root on either platform, run
+In a fresh checkout, leave ports 27018, 4000, 4010 and 5173 free. Run these commands at the repository root. No account, API key or existing database is needed.
 
 ```sh
 npm ci
