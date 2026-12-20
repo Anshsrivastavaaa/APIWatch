@@ -1,4 +1,4 @@
-import { CheckCircle2, CircleDashed, CircleAlert } from 'lucide-react'
+import { CheckCircle2, CircleDashed, CircleAlert, CirclePause, Clock, Activity } from 'lucide-react'
 import { RequestError } from '../api'
 
 export function FieldError({ error, field }: { error: Error | null, field: string }) {
@@ -13,9 +13,18 @@ export function Retry({ query }: { query: { error: Error | null, refetch: () => 
 }
 
 export function Badge({ state }: { state: string }) {
-  const Icon = ['unknown', 'paused'].includes(state) ? CircleDashed
-    : ['passed', 'healthy', 'resolved'].includes(state) ? CheckCircle2 : CircleAlert
+  const Icon = state === 'unknown' ? CircleDashed : state === 'paused' ? CirclePause : state === 'stale' ? Clock :
+    state === 'monitoring' ? Activity : ['passed', 'healthy', 'resolved', 'operational'].includes(state) ? CheckCircle2 : CircleAlert
   return <span className={'badge ' + state}><Icon size={15} />{state}</span>
+}
+
+export function duration(openedAt: string, resolvedAt: string | null) {
+  const seconds = Math.max(0, Math.floor(((resolvedAt ? Date.parse(resolvedAt) : Date.now()) - Date.parse(openedAt)) / 1000))
+  if (seconds < 60) return seconds + 's'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return minutes + 'm'
+  if (minutes < 1440) return Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm'
+  return Math.floor(minutes / 1440) + 'd ' + Math.floor(minutes % 1440 / 60) + 'h'
 }
 
 export function timestamp(date: string) {
