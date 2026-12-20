@@ -1,4 +1,25 @@
-# Foundation verification
+# Pulse test evidence
+
+## Release verification
+
+**Application checks passed. Submission is on HOLD.** All 16 acceptance cases and seven earlier F/U cases passed in automation. No features were deferred. The [Code0 activity record](code0-usage.md) lacks the three to five required exchanges and independent observations. The developer’s own walkthrough and explanation are still unverified. Earlier sections below are historical checkpoints.
+
+### Clean setup and fixes
+
+On 20 December 2026 the original tree matched `8bdda35`, without staged, unstaged or untracked work. The baseline ran in a separate local clone. Its 50 tests and both browser suites passed after a database startup retry. The corrected application and test scripts were then cloned from `68c31a51abe94cafe6fea67db7fc6c0ba664bdef` using `git clone --no-local`. Neither clone inherited a database directory or an environment file.
+
+| ID | Expected | Observed | Evidence | Verdict |
+|---|---|---|---|---|
+| Setup | First startup works with MongoDB stopped | The baseline started a listener but timed out waiting for it. A failed implicit connection left the driver reporting `MongoTopologyClosedError` on retry. Explicitly connecting before each ping fixed the cold start. A second startup reused the same instance. | `56090b4`, [db.mjs](../scripts/db.mjs), two successful `npm run db:up` calls | PASS |
+| Install | Lockfile installs on Node 22.19.0 and npm 10.9.3 | The initial restricted shell could not read the Windows npm cache. With cache access, the baseline install reported three critical dependency findings through the old MongoDB driver. The new clone installed 424 packages and audited 433 with zero findings. ESLint 9.39.5 still emits a deprecation warning. | `npm ci`, `npm ls mongodb mongoose connect-mongo`, root lockfile | PASS |
+| Database | Fresh secret, isolated replica set and transaction support | The launcher created a new configuration and a writable MongoDB 8.0.13 rs0 under the clone. Both application and test transaction probes committed. The smoke and monitoring suites used separate test databases. | `npm run db:check`, [configuration tests](../server/tests/config.test.ts) | PASS |
+| Server | README commands start a working app | Vite served the UI at 127.0.0.1 on port 5173. The proxied health request returned HTTP 200 with `data.ready` true. | `npm run dev`, `GET /api/health` | PASS |
+| Root checks | All four root scripts exit 0 | Zero lint warnings, both workspaces typechecked, 50 tests passed in five files and both production builds completed. | `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` | PASS |
+| Browser | Both full workflows exit 0 | Chrome 159.0.8154.110 passed the manual and scheduled workflow, desktop and phone walkthroughs, and signed-out checks. | `npm run smoke`, then `npm run smoke:dashboard` | PASS |
+
+The driver update aligns MongoDB 7.9.1, Mongoose 9.13.6 and connect-mongo 6.0.0 on one driver. The incident ownership and dashboard cleanup queries use typed service IDs. The original npm report linked the [SRV](https://github.com/advisories/GHSA-qmhq-mh7j-xr7c), [timeout](https://github.com/advisories/GHSA-77w5-j825-v4qm) and [OIDC](https://github.com/advisories/GHSA-c5cf-gf4q-92vj) advisories. The audit result describes the installed dependency tree at the time of verification.
+
+## Foundation verification
 
 Run on 20 December 2026, India time. Baseline `694b6f2a8237e50d0cd8ff23593e3b196a72be4f` was one commit ahead of origin/main. Untracked work included both workspace manifests and TypeScript settings, the root package and lockfile, ESLint, the database script, server configuration, models, access middleware and auth routes. There were no staged changes.
 
