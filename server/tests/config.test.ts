@@ -1,10 +1,38 @@
-import { expect, it } from 'vitest'
-import { parseConfig, testUri } from '../src/config/env.js'
+import { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { loadConfig, parseConfig, testUri } from '../src/config/env.js'
 
 const env = {
   APP_ORIGIN: 'http://127.0.0.1:5173', DEMO_MODE: 'true', SESSION_SECRET: 'x'.repeat(48),
   MONGODB_URI: 'mongodb://localhost/pulse', MONGODB_TEST_URI: 'mongodb://localhost/pulse_test',
 }
+
+it('reads local edits on dev startup while preserving browser test overrides', ({ onTestFinished }) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pulse-config-'))
+  const envFile = join(dir, '.env')
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+    unlinkSync(envFile)
+    rmdirSync(dir)
+  })
+  for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value)
+  vi.stubEnv('NODE_ENV', 'development')
+  vi.stubEnv('CHECK_TIMEOUT_MS', '3000')
+  const local = 'APP_ORIGIN=http://127.0.0.1:3000\nMONGODB_URI=mongodb://localhost/local\n'
+  writeFileSync(envFile, local)
+  expect(loadConfig({ dev: true, envFile }).APP_ORIGIN).toBe('http://127.0.0.1:3000')
+  writeFileSync(envFile, local + 'CHECK_TIMEOUT_MS=3001\n')
+  expect(() => loadConfig({ dev: true, envFile })).toThrow(/CHECK_TIMEOUT_MS/)
+
+  vi.stubEnv('NODE_ENV', 'test')
+  vi.stubEnv('APP_ORIGIN', 'http://127.0.0.1:15173')
+  vi.stubEnv('MONGODB_URI', 'mongodb://localhost/pulse_browser_test')
+  expect(loadConfig({ dev: true, envFile })).toMatchObject({
+    APP_ORIGIN: 'http://127.0.0.1:15173', MONGODB_URI: 'mongodb://localhost/pulse_browser_test',
+  })
+})
 
 it('refuses an application database even if it has a test suffix or different connection options', () => {
   const config = parseConfig(env)

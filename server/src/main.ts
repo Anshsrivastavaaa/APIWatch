@@ -27,7 +27,8 @@ async function shutdown() {
 
 let stage = 'configuration (.env)'
 try {
-  const config = loadConfig()
+  const dev = process.argv.includes('--dev')
+  const config = loadConfig({ dev })
   stage = 'MongoDB replica set and indexes (run npm run db:check)'
   await connectDatabase(config.MONGODB_URI)
   const control = createControl(config)
@@ -42,7 +43,7 @@ try {
     scheduler = createScheduler(control)
     scheduler.start()
   }
-  if (process.argv.includes('--dev')) {
+  if (dev) {
     const origin = new URL(config.APP_ORIGIN)
     stage = 'Vite on ' + origin.origin
     const { createServer } = await import('vite')
