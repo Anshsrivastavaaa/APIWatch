@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { loadEnvFile } from 'node:process'
+import { parseEnv } from 'node:util'
 import { z } from 'zod'
 
 const port = z.coerce.number().int().min(1).max(65535)
@@ -39,8 +40,15 @@ const schema = z.object({
 
 export type Config = z.infer<typeof schema>
 
-export function loadConfig(): Config {
-  if (existsSync('.env')) loadEnvFile('.env')
+export function loadConfig({ dev = false, envFile = '.env' } = {}): Config {
+  if (existsSync(envFile)) {
+    // Terminals can retain an old .env. Browser tests also use --dev but inject isolated settings.
+    if (dev && process.env.NODE_ENV !== 'test') {
+      const local = parseEnv(readFileSync(envFile, 'utf8'))
+      return parseConfig({ ...process.env, ...local })
+    }
+    loadEnvFile(envFile)
+  }
   return parseConfig(process.env)
 }
 
